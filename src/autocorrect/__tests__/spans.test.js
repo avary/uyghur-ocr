@@ -25,6 +25,12 @@ describe('autocorrectSpans', () => {
     expect(shown(edited, autocorrect)).toEqual(['ئۇيغۇر@3', 'ناھايىتى@18']);
   });
 
+  it('keeps a mark when new text before it starts with the same letters', () => {
+    // Letter by letter, ئۇنىڭ shares ئۇ with ئۇيغۇر and splits it; word by word it does not.
+    expect(shown(`ئۇنىڭ ${corrected}`, autocorrect)).toEqual(['ئۇيغۇر@6', 'ناھايىتى@18']);
+    expect(shown(corrected.replace('ئۇيغۇر', 'ئۇ ئۇيغۇر'), autocorrect)).toEqual(['ئۇيغۇر@3', 'ناھايىتى@15']);
+  });
+
   it('drops a change whose word was edited', () => {
     const edited = corrected.replace('ئۇيغۇر', 'ئۇيغۇرچە');
     expect(autocorrectSpans(edited, autocorrect).map((s) => s.original)).toEqual(['ناھايىتى']);
