@@ -3,8 +3,9 @@
  *
  * Changes are recorded with offsets in the corrected text (`autocorrect.text`).
  * The person edits that text afterwards, so the corrected text and the text
- * now are compared word by word (each word, and each stretch of text between
- * words, is one token): a change keeps its mark only if its word is still
+ * now are compared word by word (each word is one token, and every other
+ * character is a token of its own, so spaces and punctuation still line the
+ * words up): a change keeps its mark only if its word is still
  * there as the same whole token, and it moves by exactly what the edits before
  * it added or removed. A change whose word an edit touched is dropped.
  * Comparing whole words matters: letter by letter, new text that starts with
@@ -83,6 +84,16 @@ function backtrack(trace, a, b, dEnd, offset) {
   return runs.reverse();
 }
 
+/** Whole words, and every other character on its own. */
+function diffTokens(text) {
+  const out = [];
+  for (const t of tokenize(text)) {
+    if (t.type === 'word') out.push(t);
+    else for (let i = t.start; i < t.end; i++) out.push({ type: 'other', text: text[i], start: i, end: i + 1 });
+  }
+  return out;
+}
+
 function isWordAt(text, start, end) {
   return !WORD_CHAR.test(text[start - 1] ?? '') && !WORD_CHAR.test(text[end] ?? '');
 }
@@ -95,8 +106,8 @@ function isWordAt(text, start, end) {
 export function autocorrectSpans(text, autocorrect) {
   if (!autocorrect?.changes?.length || !text) return [];
   const base = autocorrect.text ?? text;
-  const baseTokens = tokenize(base);
-  const nowTokens = base === text ? baseTokens : tokenize(text);
+  const baseTokens = diffTokens(base);
+  const nowTokens = base === text ? baseTokens : diffTokens(text);
   const runs = base === text
     ? [{ from: 0, to: 0, length: baseTokens.length }]
     : unchangedRuns(baseTokens.map((t) => t.text), nowTokens.map((t) => t.text));
