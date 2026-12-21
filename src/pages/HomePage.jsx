@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
 import {
   ScanText, Languages, ShieldCheck, Files, ClipboardPaste, Gift,
-  Upload, Copy, Target, Lock, Zap, ChevronDown, Image as ImageIcon, ArrowDown, ArrowRight,
+  Upload, Copy, Target, Lock, Zap, ChevronDown, ArrowDown, ArrowRight,
+  Github, BarChart3, FileCheck2, HeartHandshake, ExternalLink,
 } from 'lucide-react';
 import Hero from '../components/home/Hero';
 import { T, useT } from '../i18n/language';
 import Link from '../routing/Link';
 import { navigate, ROUTES } from '../routing/router';
 import { setPendingFiles, imageFromPaste } from '../routing/handoff';
-import { features, howItWorks, why, faq, finalCta } from '../content/landing';
+import { features, howItWorks, why, openProject, faq, finalCta } from '../content/landing';
 import {
   cardClass, textClass, textMutedClass, focusRing, focusRingOffset, primaryButton,
 } from '../ui/theme';
@@ -18,6 +19,8 @@ const FEATURE_ICONS = {
 };
 const STEP_ICONS = { language: Languages, upload: Upload, export: Copy };
 const WHY_ICONS = { accuracy: Target, privacy: Lock, speed: Zap };
+
+const OPEN_ICONS = { source: Github, accuracy: BarChart3, pages: FileCheck2, support: HeartHandshake };
 
 const prefersReducedMotion = () => typeof window !== 'undefined'
   && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -168,8 +171,39 @@ export default function HomePage({ darkMode, header }) {
           </div>
         </section>
 
+        {/* Open project */}
+        <section aria-labelledby="open-title" className={`py-16 md:py-24 px-4 ${altSectionBg}`}>
+          <div className="max-w-6xl mx-auto">
+            <SectionHeading id="open-title" title={openProject.title} subtitle={openProject.subtitle} darkMode={darkMode} />
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+              {openProject.items.map((item) => (
+                <li key={item.id} className={`${card} text-start flex items-start gap-4`}>
+                  <IconTile icon={OPEN_ICONS[item.id]} darkMode={darkMode} />
+                  <div className="min-w-0">
+                    <h3 className={`font-semibold ${textClass(darkMode)}`}>
+                      <Bi v={item.title} className="text-lg" />
+                    </h3>
+                    <p className={`mt-2 text-sm ${muted}`}>
+                      <Bi v={item.text} />
+                    </p>
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`mt-3 inline-flex items-center gap-2 py-2 rounded-lg text-sm font-semibold underline-offset-4 hover:underline ${ring} ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}
+                    >
+                      <T v={item.link} />
+                      <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         {/* FAQ */}
-        <section aria-labelledby="faq-title" className={`py-16 md:py-24 px-4 ${altSectionBg}`}>
+        <section aria-labelledby="faq-title" className="py-16 md:py-24 px-4">
           <div className="max-w-3xl mx-auto">
             <SectionHeading id="faq-title" title={faq.title} darkMode={darkMode} />
             <div className="space-y-3">
@@ -196,7 +230,7 @@ export default function HomePage({ darkMode, header }) {
         </section>
 
         {/* Final call to action */}
-        <section aria-labelledby="cta-title" className="py-16 md:py-24 px-4">
+        <section aria-labelledby="cta-title" className={`py-16 md:py-24 px-4 ${altSectionBg}`}>
           <div className={`max-w-3xl mx-auto ${card} md:p-12 text-center relative overflow-hidden`}>
             <div className="absolute inset-0 bg-gradient-to-br from-indigo-600/15 via-transparent to-purple-600/15 pointer-events-none" aria-hidden="true" />
             <div className="relative">
@@ -235,25 +269,14 @@ function BeforeAfter({ darkMode, card, muted }) {
           <div className={label}>
             <T v={example.before} />
           </div>
-          {example.image ? (
-            <img
-              src={example.image}
-              alt={t(example.imageAlt)}
-              loading="lazy"
-              className="w-full h-44 object-cover"
-            />
-          ) : (
-            <div
-              role="img"
-              aria-label={`${t(example.placeholder)}: ${t(example.imageAlt)}`}
-              className={`h-44 m-3 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 text-center px-3 ${
-                darkMode ? 'border-white/15 text-gray-400' : 'border-slate-300 text-slate-600'
-              }`}
-            >
-              <ImageIcon className="w-7 h-7" aria-hidden="true" />
-              <T v={example.placeholder} className="text-sm" />
-            </div>
-          )}
+          <img
+            src={example.image}
+            alt={t(example.imageAlt)}
+            width="800"
+            height="440"
+            loading="lazy"
+            className="w-full h-auto"
+          />
         </div>
 
         <div className="flex items-center justify-center text-indigo-400" aria-hidden="true">

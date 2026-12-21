@@ -163,22 +163,73 @@ export const why = {
     },
   ],
   example: {
-    caption: { ug: 'مىسال: رەسىمدىن تېكىستكە', en: 'Example: from photo to text' },
-    before: { ug: 'رەسىم', en: 'Photo' },
+    caption: { ug: 'مىسال: رەسىمدىن تېكىستكە', en: 'Example: from image to text' },
+    before: { ug: 'رەسىم', en: 'Image' },
     after: { ug: 'ئېلىنغان تېكىست', en: 'Extracted text' },
-    /**
-     * The "before" picture. Leave null to show the placeholder; set to a path
-     * under public/, e.g. '/examples/before.jpg', once there is one.
-     */
-    image: null,
+    image: '/examples/printed-uyghur.jpg',
     imageAlt: {
-      ug: 'ئۇيغۇرچە بېسىلغان تېكىست بار بەتنىڭ رەسىمى',
-      en: 'Photo of a page of printed Uyghur text',
+      ug: 'ئۇيغۇرچە بېسىلغان ئۈچ قۇر تېكىستنىڭ رەسىمى',
+      en: 'Image of three lines of printed Uyghur text',
     },
-    placeholder: { ug: 'مىسال رەسىم بۇ يەرگە قويۇلىدۇ', en: 'Example image goes here' },
-    /** The "after" text: what the example photo reads as. */
-    sampleText: 'ئۇيغۇر تىلى تۈركىي تىللار ئائىلىسىگە تەۋە بولۇپ، ئەرەب يېزىقى ئاساسىدىكى ئېلىپبە بىلەن يېزىلىدۇ.',
+    /** What the app reads from that image, letter for letter. Read it again before changing either. */
+    sampleText: 'ئۇيغۇر تىلى تۈركىي تىللار ئائىلىسىگە تەۋە بولۇپ ، ئەرەب يېزىقى ئاساسىدىكى ئېلىپبە بىلەن يېزىلىدۇ.',
   },
+};
+
+const REPO = 'https://github.com/WarisWorks/uyghur-ocr';
+
+/**
+ * The open-project section. The numbers are from `npm run bench -- --pages 20`
+ * (bench/README.md); change them only with a new run.
+ */
+export const openProject = {
+  title: { ug: 'ئوچۇق تۈر', en: 'An open project' },
+  subtitle: {
+    ug: 'كودى ۋە سۆز تىزىملىكى ھەممەيلەنگە ئوچۇق. سىزمۇ ياردەم قىلالايسىز.',
+    en: 'The code and the word list are open to everyone, and you can help.',
+  },
+  items: [
+    {
+      id: 'source',
+      title: { ug: 'ئوچۇق مەنبەلىك', en: 'Open source' },
+      text: {
+        ug: 'كودى MIT ئىجازەتنامىسى بىلەن ئېلان قىلىنغان. ئىشلىتىڭ، ئۆزگەرتىڭ، ئۆز تۈرىڭىزگە قوشۇڭ.',
+        en: 'The code is under the MIT licence: use it, change it, build on it.',
+      },
+      link: { ug: 'GitHub دا كۆرۈش', en: 'See it on GitHub' },
+      href: REPO,
+    },
+    {
+      id: 'accuracy',
+      title: { ug: 'توغرىلىقى ئۆلچەنگەن', en: 'Measured, not promised' },
+      text: {
+        ug: 'سىناق ئۈچۈن ياسالغان پاكىز بەتلەردە ھەر 100 ھەرپتىن 2–3 ى خاتا ئوقۇلىدۇ. ھەقىقىي كىتابلاردا خاتالىق كۆپرەك بولىدۇ، ئۇنى تېخى ئۆلچىمىدۇق.',
+        en: 'On clean, computer-made test pages, 2 to 3 characters in 100 are read wrongly. Real books are harder, and we have not measured them yet.',
+      },
+      link: { ug: 'ئۆلچەش ئۇسۇلى', en: 'How we measure' },
+      href: `${REPO}/blob/main/bench/README.md`,
+    },
+    {
+      id: 'pages',
+      title: { ug: 'بىر بەت تۈزىتىپ ياردەم قىلىڭ', en: 'Help with one page' },
+      text: {
+        ug: 'بىر بەتنى ئوقۇتۇپ، خاتالىرىنى تۈزىتىپ، بىز بىلەن ئورتاقلىشىڭ. تۈزىتىلگەن بەتلەر ئوچۇق سانلىق مەلۇمات توپلىمىغا ئايلىنىدۇ.',
+        en: 'Read a page, correct it and share it. Corrected pages become an open dataset for better Uyghur OCR.',
+      },
+      link: { ug: 'قانداق قاتنىشىمەن؟', en: 'How to take part' },
+      href: `${REPO}/blob/main/CONTRIBUTING.md`,
+    },
+    {
+      id: 'support',
+      title: { ug: 'تۈرنى قوللاڭ', en: 'Support the project' },
+      text: {
+        ug: 'قورال ھەقسىز. ئىئانە مۇلازىمېتىر، سىناق ۋە بەت تۈزىتىش خىراجىتىگە ئىشلىتىلىدۇ.',
+        en: 'The tool is free. Donations pay for hosting, testing and correcting pages.',
+      },
+      link: { ug: 'Ko-fi ئارقىلىق قوللاش', en: 'Support on Ko-fi' },
+      href: 'https://ko-fi.com/uyghurAI',
+    },
+  ],
 };
 
 export const faq = {
