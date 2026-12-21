@@ -205,6 +205,50 @@ export function mergeRecovered(data, recovered) {
   return { ...data, blocks, text, recoveredLines: (data.recoveredLines ?? 0) + recoveredLines };
 }
 
+/** A slice is at most this share of the height of the line it lies in. */
+const SLICE_HEIGHT = 0.65;
+
+/** ... and at least this share of its width: a small mark is not a slice. */
+const SLICE_WIDTH = 0.5;
+
+/** How much surer the whole line must be. */
+const SLICE_CONFIDENCE_MARGIN = 10;
+
+/**
+ * Lines that are only a slice of another line. On large, sharp type the page
+ * read often takes the tops of a row of letters for a line of their own and
+ * reads them as symbols ("و , † 9 +0"), beside the good read of the same row.
+ * The boxes give it away: the slice lies inside the other line's box, about
+ * as wide and much less tall, and was read less surely.
+ *
+ * A box far taller than the page's lines covers two printed lines (see
+ * `findMergedLines`); what lies inside that one may well be real.
+ *
+ * @param {Array<object>} lines  every line of the page
+ * @returns {Set<object>}
+ */
+export function findSlices(lines) {
+  const boxes = (lines ?? []).filter((l) => l.bbox && l.bbox.y1 > l.bbox.y0);
+  const heightOf = (l) => l.bbox.y1 - l.bbox.y0;
+  const widthOf = (l) => l.bbox.x1 - l.bbox.x0;
+  const heights = boxes.map(heightOf).sort((a, b) => a - b);
+  const lineHeight = heights[heights.length >> 1];
+  return new Set(boxes.filter((slice) => boxes.some((line) => line !== slice
+    && heightOf(line) < lineHeight * MERGED_LINE_HEIGHT
+    && heightOf(slice) <= heightOf(line) * SLICE_HEIGHT
+    && widthOf(slice) >= widthOf(line) * SLICE_WIDTH
+    && overlapRatio(slice.bbox, line.bbox) > 0.75
+    && (line.confidence ?? 0) >= (slice.confidence ?? 0) + SLICE_CONFIDENCE_MARGIN)));
+}
+
+/** The page without its slices; the same object when it has none. */
+export function dropSlices(data) {
+  const slices = findSlices((data.blocks ?? []).flatMap(blockLines));
+  if (!slices.size) return data;
+  const blocks = replaceLines(data.blocks, new Map([...slices].map((l) => [l, []])));
+  return { ...data, blocks, text: pageText(blocks) };
+}
+
 /**
  * Otsu's threshold for a grey-level image: the level that best separates ink
  * from paper.
@@ -666,5 +710,5 @@ export async function recoverMissedLines(worker, image, data, { restorePsm, pixe
     const added = [...replacements.values()].reduce((n, parts) => n + parts.length - 1, 0);
     if (added) result.recoveredLines = added;
   }
-  return recovered.length ? mergeRecovered(result, recovered) : result;
+  return dropSlices(recovered.length ? mergeRecovered(result, recovered) : result);
 }
