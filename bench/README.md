@@ -29,7 +29,18 @@ npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png
 Results go to `bench/results/*.json` (git-ignored), including per-sample OCR
 text so any surprising number can be traced.
 
-## Results (20 synthetic pages, 160 sentences, ~1,900 words per condition)
+## Current results
+
+`npm run bench -- --pages 20 --lexicon wiki`, 2026-12-21, with skipped-line recovery:
+
+| condition | CER | CER without recovery | WER | recall | precision | top-1 | top-5 |
+|---|---|---|---|---|---|---|---|
+| clean | 2.5% | 4.3% | 7.3% | 84.7% | 75.5% | 71.0% | 77.1% |
+| degraded | 2.9% | 3.2% | 7.6% | 87.9% | 73.6% | 71.8% | 79.0% |
+
+The sections below are the history of how it got there, each measured at the time.
+
+## First results (20 synthetic pages, 160 sentences, ~1,900 words per condition)
 
 | condition | CER | WER | lexicon | recall | precision | top-1 | top-5 | analyse/page |
 |---|---|---|---|---|---|---|---|---|

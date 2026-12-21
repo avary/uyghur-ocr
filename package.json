@@ -2,6 +2,10 @@
   "name": "uyghur-ocr",
   "private": true,
   "version": "1.0.0",
+  "description": "Free, open-source OCR for printed Uyghur in Arabic script, running in the browser",
+  "license": "MIT",
+  "homepage": "https://ocr.idirak.com/",
+  "repository": "github:WarisWorks/uyghur-ocr",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +19,8 @@
     "bench": "vite-node bench/run.mjs --",
     "build:lexicon": "vite-node scripts/build-lexicon.mjs --",
     "clean:lexicon": "node scripts/clean-lexicon.mjs",
-    "eval:autocorrect": "vite-node scripts/eval-autocorrect.mjs --"
+    "eval:autocorrect": "vite-node scripts/eval-autocorrect.mjs --",
+    "dataset": "vite-node scripts/make-dataset.mjs --"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.123.0",

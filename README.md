@@ -45,10 +45,22 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 | Page condition | Character error rate | Word error rate | Errors caught | Correct fix in top suggestion |
 |---|---|---|---|---|
-| Clean | 3.4% | 7.8% | 84% | 71% |
-| Degraded (blur, tilt, JPEG) | 3.3% | 8.4% | 80% | 69% |
+| Clean | 2.5% | 7.3% | 85% | 71% |
+| Degraded (blur, tilt, JPEG) | 2.9% | 7.6% | 88% | 72% |
 
-Re-reading skipped lines then lowers the character error rate to 2.3% (clean) and 2.7% (degraded). Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
+Without re-reading skipped lines, the character error rate is 4.3% (clean) and 3.2% (degraded). Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
+
+Known weak spot: pages with a few lines of very large, sharp type, where about 9 characters in 100 are still read wrongly.
+
+## Open data
+
+| Data | Where | Licence |
+|---|---|---|
+| Uyghur word list with frequencies (60,000 words) | `public/lexicon/` | CC BY-SA 4.0 |
+| Held-out test sentences | `bench/corpus/` | CC BY-SA 4.0 |
+| Test set: 792 line images with exact text, tesstrain layout | `npm run dataset` builds the ZIP | CC BY-SA 4.0 |
+
+The test set is synthetic and meant for comparing OCR engines, not for training. Ground truth from real scanned pages, and a recognition model trained on it, do not exist yet: they are the next goals in the [roadmap](ROADMAP.md).
 
 ## Run it locally
 
@@ -65,6 +77,7 @@ npm run dev        # http://localhost:5173
 | `npm test` | Unit tests (Vitest) |
 | `npm run lint` | ESLint |
 | `npm run bench` | Accuracy benchmark (needs Chromium; see `bench/README.md`) |
+| `npm run dataset` | Build the open test set (needs Chromium) |
 | `npm run build:lexicon` | Rebuild the word list from a Uyghur Wikipedia dump |
 | `npm run vendor:tesseract` | Copy the Tesseract engine and models into `public/` for fully offline use |
 
@@ -96,7 +109,7 @@ The app is React and Vite, deployed on Vercel.
 
 Bug reports, corrections to the word list and real scanned pages with corrected text are all welcome.
 
-Real pages help most. Export them from the app with the ground-truth ZIP option and open an issue. Please share only pages you have the right to share.
+Real pages help most. [CONTRIBUTING.md](CONTRIBUTING.md) says how to share them, and how to help with Uyghur wording or code. To cite the project, see [CITATION.cff](CITATION.cff).
 
 ## License
 

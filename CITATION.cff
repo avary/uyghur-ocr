@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use this software or its data, please cite it.
+title: "Uyghur OCR: open-source OCR for printed Uyghur in Arabic script"
+type: software
+authors:
+  - given-names: Waris
+    family-names: Ruzi
+url: https://ocr.idirak.com/
+repository-code: https://github.com/WarisWorks/uyghur-ocr
+license: MIT
+version: 1.0.0
+keywords:
+  - OCR
+  - Uyghur
+  - Arabic script
+  - low-resource languages
