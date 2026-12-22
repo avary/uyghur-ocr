@@ -16,6 +16,8 @@
  * @property {number} height  across it
  * @property {number} angle   radians, clockwise on screen; 0 is level
  * @property {number} score   how sure the finder is, 0..1
+ * @property {Array<{from: number, to: number, rule: boolean}>} [ink]  its pieces, see inkOf in crop.js
+ * @property {boolean} [inCell]  it stands in a cell with a printed border
  */
 
 /** A pixel belongs to a line from this value on. */
@@ -33,6 +35,12 @@ const MIN_SIZE = 3;
 
 /** Boxes that overlap along a line by more than this share of its height are pieces of one line. */
 const OVERLAP = 0.36;
+
+/** White between two words is at least this wide (line heights) ... */
+const WHITE = 0.2;
+
+/** ... and where a word was cut, there is none this near to the cut. */
+const NEAR_THE_CUT = 0.4;
 
 /**
  * @param {{data: Float32Array, width: number, height: number}} map
@@ -99,19 +107,23 @@ export function findBoxes(map, { scaleX = 1, scaleY = 1, threshold = THRESHOLD, 
  * A box is larger than the blob it was made from, by about a third of its height
  * on every side. So two boxes on one line overlap by more than that only where
  * the hole between the blobs was a pixel or so: less than any gap between columns.
+ * Where they overlap less, or do not meet, the ink tells: there is white between
+ * two words, but none where a word was cut.
  *
  * @param {TiltedBox[]} boxes
- * @returns {TiltedBox[]} from top to bottom
+ * @param {(box: TiltedBox) => Pick<TiltedBox, 'ink'|'inCell'>} [inkOf]
+ * @returns {TiltedBox[]} from top to bottom, with their ink
  */
-export function joinPieces(boxes) {
+export function joinPieces(boxes, inkOf = () => ({})) {
+  const withInk = (box) => ({ ...box, ...inkOf(box) });
   // The longest first: its tilt says where the line goes on, that of a short piece does not.
-  const rest = [...boxes].sort((a, b) => b.width - a.width);
+  const rest = boxes.map(withInk).sort((a, b) => b.width - a.width);
   const lines = [];
   while (rest.length) {
     let line = rest.shift();
     for (let i = nextPiece(line, rest); i >= 0; i = nextPiece(line, rest)) {
       const [piece] = rest.splice(i, 1);
-      line = { ...smallestBox([...corners(line), ...corners(piece)]), score: Math.min(line.score, piece.score) };
+      line = withInk({ ...smallestBox([...corners(line), ...corners(piece)]), score: Math.min(line.score, piece.score) });
     }
     lines.push(line);
   }
@@ -132,10 +144,31 @@ function nextPiece(line, boxes) {
     const width = box.width * c + box.height * s;
     const height = box.width * s + box.height * c;
     if (Math.min(height, line.height) < 0.6 * Math.max(height, line.height)) return false;
-    const along = Math.abs(dx * cos + dy * sin);
-    const overlap = (line.width + width) / 2 - along;
-    return overlap > OVERLAP * line.height && along + width / 2 > line.width / 2;
+    const along = dx * cos + dy * sin;
+    const overlap = (line.width + width) / 2 - Math.abs(along);
+    if (Math.abs(along) + width / 2 <= line.width / 2) return false;
+    return overlap > OVERLAP * line.height || (overlap > -WHITE * line.height && isCutThrough(line, box, along));
   });
+}
+
+/**
+ * Is there no white where one box ends and the other begins?
+ * @param {number} along  how far the middle of the second is from that of the first
+ */
+function isCutThrough(line, box, along) {
+  if (!line.ink?.length || !box.ink?.length) return false;
+  const [left, right] = along > 0 ? [line, box] : [box, line];
+  const start = left.width / 2 + Math.abs(along) - right.width / 2;
+  const near = NEAR_THE_CUT * line.height;
+  const zone = { from: Math.min(start, left.width) - near, to: Math.max(start, left.width) + near };
+  let end = zone.from;
+  return [...left.ink, ...right.ink.map(({ from, to }) => ({ from: from + start, to: to + start })), { from: zone.to, to: zone.to }]
+    .sort((a, b) => a.from - b.from)
+    .every(({ from, to }) => {
+      const white = Math.min(from, zone.to) - end;
+      end = Math.max(end, to);
+      return white < WHITE * line.height;
+    });
 }
 
 /** The outline of a set of points, clockwise (Andrew's monotone chain). */
@@ -279,5 +312,9 @@ export function partOf(box, from, to) {
     cx: box.cx + shift * Math.cos(box.angle),
     cy: box.cy + shift * Math.sin(box.angle),
     width: end - start,
+    ...(box.ink && {
+      ink: box.ink.filter((piece) => piece.to > start && piece.from < end)
+        .map((piece) => ({ ...piece, from: Math.max(piece.from, start) - start, to: Math.min(piece.to, end) - start })),
+    }),
   };
 }

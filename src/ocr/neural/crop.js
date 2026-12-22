@@ -24,8 +24,19 @@ const STRETCH = 1.4;
 /** Longer lines are squeezed to this: about 230 letters. */
 const MAX_LINE_WIDTH = 3200;
 
-/** The finder looks at the page at this size: longest side, in pixels. */
-export const FINDER_SIZE = 960;
+/** The finder looks at the page at this size first: longest side, in pixels. */
+export const FINDER_SIZE = 1280;
+
+/**
+ * Small print is found in crumbs that way, or not at all. Where the lines are
+ * lower than the first (pixels, as the finder sees them), it looks again from so
+ * near that they are as high as the second.
+ */
+const SMALL_PRINT = 16;
+const GOOD_PRINT = 20;
+
+/** ... but no nearer than this: pixels in all. It takes 100 MB of memory for every million. */
+const MOST_PIXELS = 2.6e6;
 
 /** Side lengths the finder accepts are multiples of this. */
 const STEP = 32;
@@ -53,6 +64,21 @@ export function pageInput(image, longest = FINDER_SIZE) {
     for (let i = plane * size; i < (plane + 1) * size; i++) data[i] = (data[i] / 255 - MEAN[plane]) / SPREAD[plane];
   }
   return { data, width, height, scaleX: image.width / width, scaleY: image.height / height };
+}
+
+/**
+ * The size at which the finder should look at a picture again, if it should.
+ *
+ * @param {{width: number, height: number}} image
+ * @param {number} lineHeight  of most of the lines found, in pixels of the picture
+ * @returns {number|null}  longest side, for pageInput
+ */
+export function closerLook({ width, height }, lineHeight) {
+  const longest = Math.max(width, height);
+  const now = Math.min(1, FINDER_SIZE / longest);
+  if (!(lineHeight * now < SMALL_PRINT)) return null;
+  const closer = Math.min(1, GOOD_PRINT / lineHeight, Math.sqrt(MOST_PIXELS / (width * height)));
+  return closer > now ? Math.round(closer * longest) : null;
 }
 
 /**
@@ -106,6 +132,136 @@ const ONE_WAY = 2.7;
 /** ... with lines this near on both sides of it. */
 const BESIDE = 3;
 
+/** White this wide separates two pieces of ink (points). */
+const SPACE = 2;
+
+/** The end of a printed line between two columns looks like this: hardly wider than this (points), and as high as this share of the line. */
+const RULE_WIDTH = 2;
+const RULE_HEIGHT = 0.6;
+
+/** The border of a table is looked for this far above and below a line of text; it
+ * runs on past its ends by at least this much (line heights). */
+const BORDER_NEAR = 0.9;
+const BORDER_PAST = 0.5;
+
+/** It is a thin line, darker than what is this far above it and below (line heights) by
+ * this share of the difference between paper and ink: on a photo it may be faint ... */
+const BORDER_BESIDE = 0.2;
+const BORDER_FAINT = 0.08;
+
+/** ... at this share of its points. A line of print is not: there is white between its words. */
+const BORDER_WHOLE = 0.85;
+
+/** From end to end it rises or falls by no more than this against the text (line heights). */
+const BORDER_SLANT = 0.25;
+
+/** It is looked at with this many points per line height along it, and across it with no more than this many. */
+const BORDER_POINTS = 8;
+const BORDER_ROWS = 24;
+
+/** The box of a line as brightness, seen at points this far above and below its middle. */
+function pointsAround(image, box, middle) {
+  const step = box.height / POINTS;
+  const width = Math.max(1, Math.floor(box.width / step));
+  const height = 2 * middle + 1;
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  const left = -box.width / 2;
+  const top = -(middle + 0.5) * step;
+  const grid = sample(image, {
+    width, height, x: box.cx + left * cos - top * sin, y: box.cy + left * sin + top * cos, ux: step * cos, uy: step * sin, vx: -step * sin, vy: step * cos,
+  }).subarray(width * height, 2 * width * height);
+  return { grid, width, step };
+}
+
+/** How much each upright row of points varies, `half` of them up and down: more than `limit` is ink. */
+function contrast(grid, width, middle, half) {
+  const range = Float32Array.from({ length: width }, (_, x) => {
+    let low = 255;
+    let high = 0;
+    for (let y = middle - half; y <= middle + half; y++) {
+      const v = grid[y * width + x];
+      if (v < low) low = v;
+      if (v > high) high = v;
+    }
+    return high - low;
+  });
+  return { range, limit: EMPTY * [...range].sort((a, b) => a - b)[Math.floor(width * 0.8)] };
+}
+
+/**
+ * The ink of a line, in pieces with white between them (a word each, or several),
+ * and whether the line stands in a cell of a table with printed borders.
+ *
+ * @param {{data: Uint8ClampedArray, width: number, height: number}} image
+ * @param {import('./boxes').TiltedBox} box
+ * @returns {{ink: Array<{from: number, to: number, rule: boolean}>, inCell: boolean}}
+ *   ink: distances from the left end of the box. rule: this may be the end of a
+ *   line printed between two columns
+ */
+export function inkOf(image, box) {
+  const middle = POINTS / 2;
+  const { grid, width, step } = pointsAround(image, box, middle);
+  const { range, limit } = contrast(grid, width, middle, middle - 1);
+  const pieces = [];
+  for (let x = 0; x < width; x++) {
+    if (range[x] < limit) continue;
+    const last = pieces[pieces.length - 1];
+    if (last && x - last.to < SPACE) last.to = x + 1;
+    else pieces.push({ from: x, to: x + 1 });
+  }
+  const isRule = ({ from, to }) => {
+    if (to - from > RULE_WIDTH || !from || to === width) return false;
+    let rows = 0;
+    for (let y = 1; y < 2 * middle; y++) {
+      const paper = grid[y * width + from - 1];
+      const most = Math.max(...Array.from({ length: to - from }, (_, i) => Math.abs(grid[y * width + from + i] - paper)));
+      if (most >= limit) rows += 1;
+    }
+    return rows >= RULE_HEIGHT * (2 * middle - 1);
+  };
+  return {
+    ink: pieces.map((piece) => ({ from: piece.from * step, to: Math.min(box.width, piece.to * step), rule: isRule(piece) })),
+    inCell: [-1, 1].some((way) => hasBorder(image, box, way, limit / EMPTY)),
+  };
+}
+
+/**
+ * Is there a thin line above (-1) or below (1) a line of text that is longer than the text?
+ * @param {number} contrast  between paper and ink
+ */
+function hasBorder(image, box, way, contrast) {
+  const { height } = box;
+  const long = box.width + 2 * BORDER_PAST * height;
+  const width = Math.round((BORDER_POINTS * long) / height);
+  const step = Math.max(1, height / BORDER_ROWS);
+  const beside = Math.max(1, Math.round((BORDER_BESIDE * height) / step));
+  const depth = Math.max(4, Math.round((BORDER_NEAR * height) / step));
+  const rows = depth + 2 * beside;
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  // From the edge of the box outwards.
+  const from = way * (height / 2 - beside * step);
+  const grid = glance(image, {
+    width, height: rows, x: box.cx - (long / 2) * cos - from * sin, y: box.cy - (long / 2) * sin + from * cos,
+    ux: (long / width) * cos, uy: (long / width) * sin, vx: -way * step * sin, vy: way * step * cos,
+  });
+  const isDark = (x, y) => Math.min(grid[y * width + x], grid[(y + 2 * beside) * width + x]) - grid[(y + beside) * width + x] > BORDER_FAINT * contrast;
+
+  const slant = Math.ceil((BORDER_SLANT * height) / step);
+  const mayMiss = Math.floor((1 - BORDER_WHOLE) * width);
+  for (let left = 0; left < depth; left++) {
+    for (let right = Math.max(0, left - slant); right <= Math.min(depth - 1, left + slant); right++) {
+      let missed = 0;
+      for (let x = 0; x < width && missed <= mayMiss; x++) {
+        if (!isDark(x, Math.round(left + ((right - left) * x) / (width - 1)))) missed += 1;
+      }
+      if (missed <= mayMiss) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Where the gap between two columns runs through a box. In narrow columns the
  * finder sometimes takes two lines for one. A space between two words is white
@@ -118,31 +274,9 @@ const BESIDE = 3;
  * @returns {Array<{from: number, to: number}>}  distances from the left end of the box
  */
 export function columnGaps(image, box, least) {
-  const step = box.height / POINTS;
-  const width = Math.floor(box.width / step);
   const middle = Math.ceil(ONE_WAY * POINTS);
-  const height = 2 * middle + 1;
-  const cos = Math.cos(box.angle);
-  const sin = Math.sin(box.angle);
-  const left = -box.width / 2;
-  const top = -(middle + 0.5) * step;
-  const grid = sample(image, {
-    width, height, x: box.cx + left * cos - top * sin, y: box.cy + left * sin + top * cos, ux: step * cos, uy: step * sin, vx: -step * sin, vy: step * cos,
-  }).subarray(width * height, 2 * width * height);
-
-  // How much each upright row of points varies within the line: ink or not.
-  const half = POINTS / 2;
-  const range = Float32Array.from({ length: width }, (_, x) => {
-    let low = 255;
-    let high = 0;
-    for (let y = middle - half; y <= middle + half; y++) {
-      const v = grid[y * width + x];
-      if (v < low) low = v;
-      if (v > high) high = v;
-    }
-    return high - low;
-  });
-  const limit = EMPTY * [...range].sort((a, b) => a - b)[Math.floor(width * 0.8)];
+  const { grid, width, step } = pointsAround(image, box, middle);
+  const { range, limit } = contrast(grid, width, middle, POINTS / 2);
   const white = (x, way) => {
     const paper = grid[middle * width + x];
     let y = 0;
@@ -186,6 +320,33 @@ export function columnGaps(image, box, least) {
     }
   }
   return gaps.sort((a, b) => a.from - b.from).map(({ from, to }) => ({ from: from * step, to: to * step }));
+}
+
+/**
+ * A grid of brightness, taken from the nearest pixels: quick, where that is enough.
+ * @param {object} grid  as for sample
+ * @returns {Float32Array}
+ */
+function glance({ data, width: w, height: h }, { width, height, x, y, ux, uy, vx, vy }) {
+  const out = new Float32Array(width * height);
+  const nu = Math.min(4, Math.max(1, Math.round(Math.hypot(ux, uy))));
+  const nv = Math.min(4, Math.max(1, Math.round(Math.hypot(vx, vy))));
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      let sum = 0;
+      for (let q = 0; q < nv; q++) {
+        const dv = j + (q + 0.5) / nv;
+        for (let p = 0; p < nu; p++) {
+          const du = i + (p + 0.5) / nu;
+          const sx = Math.min(w - 1, Math.max(0, Math.floor(x + du * ux + dv * vx)));
+          const sy = Math.min(h - 1, Math.max(0, Math.floor(y + du * uy + dv * vy)));
+          sum += data[(sy * w + sx) * 4 + 1];
+        }
+      }
+      out[j * width + i] = sum / (nu * nv);
+    }
+  }
+  return out;
 }
 
 /**

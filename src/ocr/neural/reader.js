@@ -13,8 +13,10 @@
 
 import { likeliestLetters } from './beam';
 import { findBoxes, isInside, joinPieces, outerBox, partOf } from './boxes';
-import { columnGaps, lineInput, pageInput } from './crop';
+import { closerLook, columnGaps, inkOf, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
+import { cutAtGutters } from './gutters';
+import { median } from './level';
 import { readingOrder } from './order';
 
 /** White space to take along when a line is cut out, in line heights. */
@@ -83,12 +85,17 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
      * @returns {Promise<import('./boxes').TiltedBox[]>}
      */
     async find(image) {
-      const input = pageInput(image);
-      const map = await run(finder, input);
-      return findBoxes(
-        { data: map.data, width: input.width, height: input.height },
-        { scaleX: input.scaleX, scaleY: input.scaleY },
-      );
+      const look = async (longest) => {
+        const input = pageInput(image, longest);
+        const map = await run(finder, input);
+        return findBoxes(
+          { data: map.data, width: input.width, height: input.height },
+          { scaleX: input.scaleX, scaleY: input.scaleY },
+        );
+      };
+      const boxes = await look();
+      const closer = closerLook(image, median(boxes.map((box) => Math.min(box.width, box.height))));
+      return closer ? look(closer) : boxes;
     },
 
     /**
@@ -122,8 +129,9 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
  * @returns {LineCut}
  */
 export function cutLine(image, box) {
+  const { ink: _, inCell: __, ...line } = box;
   const wide = {
-    ...box,
+    ...line,
     width: box.width + 2 * MARGIN_ENDS * box.height,
     height: box.height * (1 + 2 * MARGIN_SIDES),
   };
@@ -139,7 +147,7 @@ export function cutLine(image, box) {
  */
 export function cutPage(image, lines) {
   const { width, height } = image;
-  const boxes = splitColumns(image, joinPieces(lines));
+  const boxes = toLines(image, lines);
   const row = boxes.every((box) => Math.abs(box.cy - boxes[0].cy) < 0.6 * Math.max(box.height, boxes[0].height));
   const all = { cx: width / 2, cy: height / 2, width, height, angle: 0, score: 1 };
   return {
@@ -199,9 +207,12 @@ export function ownWords(boxes, found) {
 /** Letters read, each counting as much as it is sure. */
 const weight = (words) => confidenceOf(words) ** 2 * words.reduce((sum, word) => sum + word.text.length, 0);
 
-/** Cut the boxes that lie over several columns, where the gaps are. */
-export function splitColumns(image, boxes) {
-  return boxes.flatMap((box) => {
+/**
+ * Make lines of what the finder found: boxes that are pieces of one line are
+ * joined, and those that lie over several columns cut where the gaps are.
+ */
+export function toLines(image, boxes) {
+  return cutAtGutters(joinPieces(boxes, (box) => inkOf(image, box))).flatMap((box) => {
     if (box.width < MIN_JOINED * box.height) return [box];
     const gaps = columnGaps(image, box, MIN_WHITE);
     return [0, ...gaps.map((gap) => gap.to)].map((from, i) => partOf(box, from, gaps[i]?.from ?? box.width));

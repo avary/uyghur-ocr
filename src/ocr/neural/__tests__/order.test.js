@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { pageTilt, readingOrder } from '../order';
+import { pageTilt } from '../level';
+import { readingOrder } from '../order';
 
 /** A level box from its left and right ends and the middle of its height. */
 const line = (x0, x1, cy, height = 20) => ({ cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0 });
@@ -52,6 +53,34 @@ describe('readingOrder', () => {
     const page = [['A', line(320, 800, 20, 40)], ...article(1, 70), ['B', line(500, 1000, 220, 40)], ...article(2, 270)];
     const names = (n) => [...'abc'].flatMap((c) => [1, 2, 3, 4].map((i) => `${n}${c}${i}`));
     expect(read(page)).toEqual(['A', ...names(1), 'B', ...names(2)]);
+  });
+
+  it('starts every column anew under a headline no wider than the middle one, if it stands alone', () => {
+    const article = (n, top) => [0, 1, 2].flatMap((c) => column(`${n}${'abc'[c]}`, 1100 - 370 * c - 350, 1100 - 370 * c, top, 6));
+    const names = (n) => [...'abc'].flatMap((c) => [1, 2, 3, 4, 5, 6].map((i) => `${n}${c}${i}`));
+    const page = (between) => [...article(1, 50), ['B', line(420, 690, 200 + between)], ...article(2, 200 + 2 * between)];
+    expect(read(page(50))).toEqual([...names(1), 'B', ...names(2)]);
+    // At the usual distance it is a line of the middle column.
+    expect(read(page(30))).toEqual([...'abc'].flatMap((c) => [
+      ...[1, 2, 3, 4, 5, 6].map((i) => `1${c}${i}`), ...(c === 'b' ? ['B'] : []), ...[1, 2, 3, 4, 5, 6].map((i) => `2${c}${i}`),
+    ]));
+  });
+
+  it('knows such a headline where it was found word by word', () => {
+    const article = (n, top) => [0, 1, 2].flatMap((c) => column(`${n}${'abc'[c]}`, 1100 - 370 * c - 350, 1100 - 370 * c, top, 6));
+    const names = (n) => [...'abc'].flatMap((c) => [1, 2, 3, 4, 5, 6].map((i) => `${n}${c}${i}`));
+    const words = [['B1', line(620, 700, 250)], ['B2', line(500, 618, 252)], ['B3', line(410, 498, 249)]];
+    expect(read([...article(1, 50), ...words, ...article(2, 300)])).toEqual([...names(1), 'B1+B2+B3', ...names(2)]);
+  });
+
+  it('reads a table row by row, also where the cells are as long as lines, if they have a printed border', () => {
+    const lengths = [[210, 150, 120], [130, 215, 180], [190, 125, 215], [120, 180, 150], [215, 140, 200], [160, 200, 130]];
+    const cells = (inCell) => lengths.flatMap((row, n) => row.map((length, k) => [
+      `${'abc'[k]}${n + 1}`, { ...line(800 - 260 * k - length, 800 - 260 * k, 40 * n + 40), inCell },
+    ]));
+    expect(read(cells(true))).toEqual(lengths.map((_, n) => `a${n + 1}+b${n + 1}+c${n + 1}`));
+    // Without, nothing tells them from three columns of short paragraphs.
+    expect(read(cells(false))).toEqual([...'abc'].flatMap((c) => lengths.map((_, n) => `${c}${n + 1}`)));
   });
 
   it('lets a column run on beside a headline of its neighbours', () => {
@@ -184,5 +213,16 @@ describe('pageTilt', () => {
   it('follows the long lines, not a stray short one', () => {
     expect(pageTilt([{ width: 500, height: 20, angle: 0.05 }, { width: 480, height: 20, angle: 0.06 }, { width: 50, height: 20, angle: -0.4 }])).toBeCloseTo(0.05);
     expect(pageTilt([])).toBe(0);
+  });
+
+  it('follows the rows where there are only short pieces, drawn at any angle', () => {
+    // A table on a photo, six cells a row, 1.5 degrees off level. Cells stand a little higher or lower.
+    let state = 5;
+    const random = () => { state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648 - 0.5; };
+    const cells = tilted(Array.from({ length: 60 }, (_, i) => {
+      const right = 150 * (i % 6) + 120;
+      return line(right - 75 + 50 * random(), right, 30 * Math.floor(i / 6) + 5 * random());
+    }), 0.026).map((box) => ({ ...box, angle: 0.2 * random() }));
+    expect(Math.abs(pageTilt(cells) - 0.026)).toBeLessThan(0.004);
   });
 });

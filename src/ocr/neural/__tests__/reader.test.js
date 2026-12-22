@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assemblePage, confidenceOf, createReader, cutLine, cutPage, joinDots, ownWords, readLines, splitColumns } from '../reader';
+import { assemblePage, confidenceOf, createReader, cutLine, cutPage, joinDots, ownWords, readLines, toLines } from '../reader';
 
 const box = (x0, x1, cy, height = 20) => ({ cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, score: 0.9 });
 const word = (text, x0, x1, confidence = 0.9) => ({ text, confidence, bbox: { x0, x1, y0: 0, y1: 10 } });
@@ -19,7 +19,7 @@ describe('boxes over two columns', () => {
   /** Two columns, some of their rows taken for one line. */
   const rows = Array.from({ length: 8 }, (_, i) => 40 + i * 28);
   const columns = rows.flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 405, x1: 780, cy }]);
-  const joined = (row) => splitColumns(page(800, 280, columns), [box(14, 786, rows[row])]);
+  const joined = (row) => toLines(page(800, 280, columns), [box(14, 786, rows[row])]);
 
   it('are cut at the gap: at the top, in the middle and at the end of a column', () => {
     for (const row of [0, 1, 4, 7]) {
@@ -35,24 +35,24 @@ describe('boxes over two columns', () => {
   it('are cut where a rule stands in the gap, and into three where there are three columns', () => {
     const ruled = page(800, 280, columns);
     for (let y = 20; y < 260; y++) ruled.data.fill(0, (y * 800 + 395) * 4, (y * 800 + 397) * 4 + 3);
-    expect(splitColumns(ruled, [box(14, 786, rows[3])])).toHaveLength(2);
+    expect(toLines(ruled, [box(14, 786, rows[3])])).toHaveLength(2);
     const three = rows.flatMap((cy) => [{ x0: 20, x1: 250, cy }, { x0: 270, x1: 510, cy }, { x0: 530, x1: 780, cy }]);
-    expect(splitColumns(page(800, 280, three), [box(14, 786, rows[3])])).toHaveLength(3);
+    expect(toLines(page(800, 280, three), [box(14, 786, rows[3])])).toHaveLength(3);
   });
 
   it('stay whole on the first and the last line of a page, however wide the spaces between its words', () => {
     // Rows of words; under the last one, and above the first, everything is white.
     const words = (cy, at) => [{ x0: 20, x1: at, cy }, { x0: at + 20, x1: at + 160, cy }, { x0: at + 180, x1: 780, cy }];
     const text = page(800, 280, rows.flatMap((cy, i) => words(cy, 200 + ((i * 83) % 190))));
-    for (const row of [0, 3, 7]) expect(splitColumns(text, [box(14, 786, rows[row])])).toHaveLength(1);
-    expect(splitColumns(page(800, 280, words(140, 300)), [box(14, 786, 140)])).toHaveLength(1);
+    for (const row of [0, 3, 7]) expect(toLines(text, [box(14, 786, rows[row])])).toHaveLength(1);
+    expect(toLines(page(800, 280, words(140, 300)), [box(14, 786, 140)])).toHaveLength(1);
   });
 
   it('stay whole over a headline, and where only this line has a wide space', () => {
     const headline = page(800, 280, [{ x0: 20, x1: 780, cy: rows[0] }, ...columns.slice(2)]);
-    expect(splitColumns(headline, [box(14, 786, rows[0])])).toHaveLength(1);
+    expect(toLines(headline, [box(14, 786, rows[0])])).toHaveLength(1);
     const text = page(800, 280, rows.flatMap((cy, i) => (i === 3 ? [{ x0: 20, x1: 385, cy }, { x0: 405, x1: 780, cy }] : [{ x0: 20, x1: 780, cy }])));
-    expect(splitColumns(text, [box(14, 786, rows[3])])).toHaveLength(1);
+    expect(toLines(text, [box(14, 786, rows[3])])).toHaveLength(1);
   });
 });
 

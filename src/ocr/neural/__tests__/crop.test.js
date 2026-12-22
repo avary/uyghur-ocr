@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINE_HEIGHT, lineInput, pageInput } from '../crop';
+import { closerLook, FINDER_SIZE, inkOf, LINE_HEIGHT, lineInput, pageInput } from '../crop';
 
 function picture(width, height, paint) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -28,6 +28,30 @@ describe('pageInput', () => {
     const size = 32 * 32;
     expect(input.data[0]).toBeLessThan(0);
     expect(input.data[2 * size]).toBeGreaterThan(0);
+  });
+});
+
+describe('closerLook', () => {
+  const sheet = { width: 3000, height: 5000 };
+  const seen = (lineHeight, longest) => (lineHeight * longest) / 5000;
+
+  it('is not needed where the lines are high enough', () => {
+    expect(closerLook(sheet, 90)).toBe(null);
+    expect(closerLook({ width: 900, height: 600 }, 12)).toBe(null);
+  });
+
+  it('brings small print to a good size', () => {
+    const longest = closerLook(sheet, 52);
+    expect(seen(52, FINDER_SIZE)).toBeLessThan(16);
+    expect(seen(52, longest)).toBeCloseTo(20, 1);
+  });
+
+  it('keeps to the limit, and to the size of the picture', () => {
+    const longest = closerLook(sheet, 20);
+    expect((longest * longest * 3000) / 5000).toBeLessThan(2.62e6);
+    expect(closerLook({ width: 1000, height: 1500 }, 12)).toBe(1500);
+    // Nothing found at all: perhaps it is too small.
+    expect(closerLook(sheet, 0)).toBe(longest);
   });
 });
 
@@ -78,5 +102,71 @@ describe('lineInput', () => {
     const image = picture(50, 20, () => [200, 200, 200]);
     const line = lineInput(image, { cx: 25, cy: 10, width: 80, height: 30, angle: 0 });
     expect(line.data[0]).toBeCloseTo(200 / 127.5 - 1, 4);
+  });
+});
+
+describe('inkOf', () => {
+  const box = { cx: 200, cy: 40, width: 400, height: 40, angle: 0 };
+  /** Upright strokes every six pixels between the given ends, 24 pixels high; `rules` are single strokes: [x, top, bottom]. */
+  const page = (words, rules = []) => picture(400, 80, (x, y) => {
+    const isInk = (y >= 28 && y < 52 && words.some(([from, to]) => x >= from && x < to && (x - from) % 6 < 3))
+      || rules.some(([at, top, bottom = 80]) => x >= at && x < at + 2 && y >= top && y < bottom);
+    return isInk ? [0, 0, 0] : [250, 250, 250];
+  });
+
+  it('are the words of a line, with the white between them left out', () => {
+    const pieces = inkOf(page([[20, 120], [140, 250], [255, 380]]), box).ink;
+    // The last two are nearer to each other than a fifth of the height of the line.
+    expect(pieces).toHaveLength(2);
+    expect(pieces.map(({ from, to }) => [Math.round(from / 10), Math.round(to / 10)])).toEqual([[2, 12], [14, 38]]);
+    expect(pieces.some((piece) => piece.rule)).toBe(false);
+  });
+
+  it('know the beginning of a printed line, and take no notice of it further down', () => {
+    const words = [[20, 180], [220, 380]];
+    const begins = inkOf(page(words, [[199, 25]]), box).ink;
+    expect(begins.map((piece) => piece.rule)).toEqual([false, true, false]);
+    expect(inkOf(page(words, [[199, 0]]), box).ink).toHaveLength(2);
+    // A full stop is as narrow, but not as high.
+    expect(inkOf(page(words, [[199, 46, 52]]), box).ink.map((piece) => piece.rule)).toEqual([false, false, false]);
+  });
+
+  it('find nothing on white', () => {
+    const { ink, inCell } = inkOf(picture(400, 80, () => [250, 250, 250]), box);
+    expect(ink.every((piece) => piece.to - piece.from > 0)).toBe(true);
+    expect(inCell).toBe(false);
+  });
+});
+
+describe('the border of a cell', () => {
+  const box = { cx: 200, cy: 80, width: 200, height: 40, angle: 0 };
+  /** Words like those above, from 105 to 295; `thin` are lines two pixels high: [from, to, y at the left edge of the picture, y at the right edge, grey]. */
+  const page = (thin, more = []) => picture(400, 160, (x, y) => {
+    const isInk = [[105, 180], [190, 295]].some(([from, to]) => x >= from && x < to && (x - from) % 6 < 3) && y >= 68 && y < 92;
+    if (isInk || more.some((is) => is(x, y))) return [20, 20, 20];
+    const line = thin.find(([from, to, left, right = left]) => x >= from && x < to && Math.abs(y - left - ((right - left) * x) / 400) < 1);
+    const grey = line ? line[4] ?? 20 : 240;
+    return [grey, grey, grey];
+  });
+
+  it('is a printed line above or below that is longer than the text', () => {
+    expect(inkOf(page([]), box).inCell).toBe(false);
+    expect(inkOf(page([[60, 340, 50]]), box).inCell).toBe(true);
+    expect(inkOf(page([[60, 340, 110]]), box).inCell).toBe(true);
+    // Under the words only, it underlines them. Far away, it is something else.
+    expect(inkOf(page([[105, 295, 110]]), box).inCell).toBe(false);
+    expect(inkOf(page([[60, 340, 15]]), box).inCell).toBe(false);
+  });
+
+  it('may be faint, and not quite in the direction of the text', () => {
+    expect(inkOf(page([[60, 340, 108, 114, 205]]), box).inCell).toBe(true);
+    expect(inkOf(page([[60, 340, 98, 132]]), box).inCell).toBe(false);
+  });
+
+  it('is told from the next line of print by the white between words', () => {
+    const next = (x, y) => y >= 106 && y < 110 && [[0, 90], [102, 150], [156, 210], [222, 280], [286, 300], [312, 400]].some(([from, to]) => x >= from && x < to);
+    expect(inkOf(page([], [next]), box).inCell).toBe(false);
+    // Nor is a thick bar a border.
+    expect(inkOf(page([], [(x, y) => y >= 104 && y < 124]), box).inCell).toBe(false);
   });
 });

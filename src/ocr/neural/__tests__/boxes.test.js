@@ -104,6 +104,27 @@ describe('joinPieces', () => {
     expect(joined.height).toBeLessThan(45);
   });
 
+  it('makes a word whole that was cut through, and tells it by the ink', () => {
+    // Boxes that hardly overlap: one ends within a word, where the next begins.
+    const cut = [partOf(line, 0, 300), partOf(line, 296, 800)];
+    /** Words from 10 to 180, 200 to 420 and 440 to 790, as a box sees them. */
+    const inkOf = (box) => {
+      const start = (box.cx - line.cx) / Math.cos(line.angle) + line.width / 2 - box.width / 2;
+      return {
+        ink: [[10, 180], [200, 420], [440, 790]]
+          .map(([from, to]) => ({ from: Math.max(0, from - start), to: Math.min(box.width, to - start), rule: false })).filter((p) => p.from < p.to),
+      };
+    };
+    const joined = joinPieces(cut, inkOf);
+    expect(joined).toHaveLength(1);
+    expect(joined[0].width).toBeCloseTo(800, 3);
+    expect(joined[0].ink).toHaveLength(3);
+    // Between two words there is white.
+    expect(joinPieces([partOf(line, 0, 192), partOf(line, 188, 800)], inkOf)).toHaveLength(2);
+    // Without the ink nobody can tell.
+    expect(joinPieces(cut)).toHaveLength(2);
+  });
+
   it('leaves two columns alone, however near', () => {
     const columns = [partOf(line, 0, 400), partOf(line, 391, 800)];
     expect(joinPieces(columns)).toHaveLength(2);
