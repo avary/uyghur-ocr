@@ -7,8 +7,8 @@ for Arabic script,
 about half of the letters on a Uyghur sign wrong. It is small enough for a phone:
 the file is 4 MB.
 
-It took about THREE_HOURS on 4 CPU cores, without a graphics card. That needs
-about 8 GB of memory.
+It took about three hours on 4 CPU cores, without a graphics card. That needs
+about 9 GB of memory.
 
 First the sentences, in `training/` (`combine_tessdata` is one of Tesseract's
 training tools; it only lists the characters to keep):
@@ -64,6 +64,10 @@ of the word list:
 - **One convolution in place of several.** The published network adds up the
   answers of up to six small convolutions. Adding up their weights beforehand
   gives the same answers for a fraction of the work.
+- **Running text.** The first lessons were pieces of single sentences, so the reader
+  never saw a full stop with a word behind it, and took nearly a third of those on
+  whole pages for commas. Now a line may hold the end of one sentence and the
+  beginning of the next, and 677 of 682 full stops are read as full stops.
 - **Keeping the average** of the weights over the last few hundred steps, which
   reads better than the weights at any one moment.
 

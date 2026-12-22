@@ -179,8 +179,8 @@ export const why = {
 const REPO = 'https://github.com/WarisWorks/uyghur-ocr';
 
 /**
- * The open-project section. The numbers are from `npm run bench -- --pages 20`
- * (bench/README.md); change them only with a new run.
+ * The open-project section. The numbers are from docs/ocr-comparison.md, the row
+ * "All of the above"; change them only when that table changes.
  */
 export const openProject = {
   title: { ug: 'ئوچۇق تۈر', en: 'An open project' },
@@ -203,11 +203,11 @@ export const openProject = {
       id: 'accuracy',
       title: { ug: 'توغرىلىقى ئۆلچەنگەن', en: 'Measured, not promised' },
       text: {
-        ug: 'سىناق ئۈچۈن ياسالغان پاكىز بەتلەردە ھەر 100 ھەرپتىن تەخمىنەن 1 ى خاتا ئوقۇلىدۇ. ھەقىقىي كىتابلاردا خاتالىق كۆپرەك بولىدۇ، ئۇنى تېخى ئۆلچىمىدۇق.',
-        en: 'On clean, computer-made test pages, about 1 character in 100 is read wrongly. Real books are harder, and we have not measured them yet.',
+        ug: 'كومپيۇتېردا ياسالغان ئوخشاش سىناق بەتلىرىدە بىزنىڭ قورال ھەر 100 سۆزدىن 1 نى خاتا ئوقۇدى، باشقا ھەقسىز قوراللار 11 دىن 47 گىچە. ھەقىقىي كىتابلار تېخىمۇ تەس، ئۇلارنى تېخى ئۆلچىمىدۇق.',
+        en: 'On the same computer-made test pages our reader got 1 word in 100 wrong, other free tools 11 to 47. Real books are harder, and we have not measured them yet.',
       },
-      link: { ug: 'ئۆلچەش ئۇسۇلى', en: 'How we measure' },
-      href: `${REPO}/blob/main/bench/README.md`,
+      link: { ug: 'قوراللارنى سېلىشتۇرۇش', en: 'See the comparison' },
+      href: `${REPO}/blob/main/docs/ocr-comparison.md`,
     },
     {
       id: 'pages',

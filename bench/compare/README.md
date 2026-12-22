@@ -47,6 +47,12 @@ For other websites, follow their terms, and leave pauses between the pictures.
 When a tool gives back nothing, save an empty file: a file that is missing
 counts as "not tried" and is left out.
 
+An empty text can also be the script's own fault. Some pages ignore their button
+while a picture is still opening, and some say "ready" before the last line has
+come. Wait until the page shows the new picture, check that the reading has really
+begun, and look at the pages with few words yourself before you count them against
+a tool.
+
 ## 3. Count
 
 ```sh

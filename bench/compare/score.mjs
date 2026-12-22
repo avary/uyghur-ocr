@@ -24,16 +24,16 @@ const story = (n) => /^[a-z]+-story-/.test(n);
 const page = (kind) => (n, folder) => folder === 'pages' && n.startsWith(`${kind}-`) && !story(n);
 const KINDS = [
   ['Clean page', page('clean')],
-  ['Flatbed scan', page('scan')],
+  ['Office scan', page('scan')],
   ['Phone photo', page('photo')],
-  ['Old print, imitated', page('old')],
+  ['Old, worn print', page('old')],
   ['One line, cut out', (n) => n.startsWith('crop-1line')],
   ['A few lines, cut out', (n) => n.startsWith('crop-lines')],
-  ['**All of these**', (n, folder) => (folder === 'pages' && !story(n)) || folder === 'crops'],
-  ['Stories instead of Wikipedia, all four ways', story],
+  ['**All of the above**', (n, folder) => (folder === 'pages' && !story(n)) || folder === 'crops'],
+  ['Stories, in the same four ways', story],
   ['Full book page, letter', (n) => /^clean-(dense|letter)-/.test(n)],
-  ['Newspaper sheet, 5 columns', (n) => /^clean-(sheet|half)-/.test(n)],
-  ['The same sheets, words in whatever order', (n) => /^clean-(sheet|half)-/.test(n), 'lost'],
+  ['Newspaper sheet, five columns', (n) => /^clean-(sheet|half)-/.test(n)],
+  ['The same sheets, order of words not counted', (n) => /^clean-(sheet|half)-/.test(n), 'lost'],
   ['Real photos: a word on a sign', (_, folder) => folder === 'signs'],
 ];
 
