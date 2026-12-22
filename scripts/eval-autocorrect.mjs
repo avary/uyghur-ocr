@@ -99,7 +99,10 @@ async function makeDemoSet(page, base, count) {
       await document.fonts.load(`${size}px Alkatip`);
       const width = size * 34;
       const c = document.createElement('canvas');
-      c.width = width; c.height = 40 + lines.length * size * 2.6;
+      // Room for every wrapped line (a character is under one em wide); the page
+      // is cut to its real height at the end.
+      const rows = lines.reduce((sum, l) => sum + 1 + Math.ceil((l.length * size) / (width - 40)), 0);
+      c.width = width; c.height = Math.ceil(60 + rows * size * 1.7);
       const g = c.getContext('2d');
       g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, c.width, c.height);
       if (style === 'noise') { g.translate(c.width / 2, c.height / 2); g.rotate(0.006); g.translate(-c.width / 2, -c.height / 2); }

@@ -15,6 +15,7 @@ import { createWorker, PSM } from 'tesseract.js';
 import { recoverMissedLines } from './recovery';
 import { loadGray } from './pixels';
 import { assetPaths } from './assets';
+import { modelsFor } from './models';
 import { analyzeLayout, directionFor } from './layout';
 
 /**
@@ -78,9 +79,26 @@ export function getWorkerPoolSize() {
   return poolSize;
 }
 
+/**
+ * createWorker, but a failed start rejects. tesseract.js 5.1.1 only reports a
+ * model that cannot be loaded to `errorHandler` and never settles its promise,
+ * which would leave the user waiting for ever.
+ */
+function startWorker(models, options) {
+  return new Promise((resolve, reject) => {
+    createWorker(models, 1, {
+      ...options,
+      errorHandler: (error) => {
+        options.errorHandler(error);
+        reject(error instanceof Error ? error : new Error(String(error))); // no effect once started
+      },
+    }).then(resolve, reject);
+  });
+}
+
 function createHolder(language) {
   const holder = { language, worker: null, busy: true, onProgress: null, phase: 'read' };
-  holder.ready = createWorker(language, 1, {
+  const options = {
     // Self-hosted asset paths when configured; otherwise tesseract.js's CDN
     // defaults. See assets.js for why this is configurable.
     ...assetPaths(),
@@ -93,7 +111,17 @@ function createHolder(language) {
     errorHandler: (err) => {
       console.error('Tesseract worker error:', err);
     },
-  }).then((worker) => { holder.worker = worker; });
+  };
+  const { models, langPath } = modelsFor(language);
+  holder.ready = (models === language
+    ? startWorker(language, options)
+    : startWorker(models, { ...options, langPath }).catch((error) => {
+      // The pair did not start (no download, too little memory): read with
+      // the standard model alone, as before there were two.
+      console.warn('Reading with the standard Uyghur model only:', error);
+      return startWorker(language, options);
+    })
+  ).then((worker) => { holder.worker = worker; });
   pool.push(holder);
   return holder;
 }
@@ -226,7 +254,7 @@ export async function recognize(image, {
   }
   releaseWorker(holder);
 
-  const normalized = applyReadingOrder(fixUyghurComma(normalize(data), language), {
+  const normalized = applyReadingOrder(attachPunctuation(fixUyghurComma(normalize(data), language), language), {
     mode: segmentation.id,
     direction: directionFor(language),
   });
@@ -338,6 +366,48 @@ export function fixUyghurComma(result, language) {
       text: fix(line.text),
       words: line.words.map((word) => ({ ...word, text: fix(word.text) })),
     })),
+  };
+}
+
+const LOOSE_MARKS = /(\S)[ \t]+([.،؛؟!:]+)(?=\s|$)/g;
+const ONLY_MARKS = /^[.،؛؟!:]+$/;
+
+/**
+ * Join closing punctuation to the word before it ("سۆز ." → "سۆز."): Uyghur is
+ * written without a space there, but the models often report one. A mark read
+ * as a word of its own becomes part of the previous word, box included, so the
+ * words and the text stay the same.
+ *
+ * @template {{text: string, lines: Array<{text: string, words: Array<{text: string, bbox: object}>}>}} T
+ * @param {T} result
+ * @param {string} language
+ * @returns {T}
+ */
+export function attachPunctuation(result, language) {
+  if (!String(language ?? '').split('+').includes('uig')) return result;
+  const join = (text) => (typeof text === 'string' ? text.replace(LOOSE_MARKS, '$1$2') : text);
+  return {
+    ...result,
+    text: join(result.text),
+    lines: result.lines.map((line) => {
+      const words = [];
+      for (const word of line.words) {
+        const previous = words[words.length - 1];
+        if (previous && ONLY_MARKS.test(word.text)) {
+          words[words.length - 1] = {
+            ...previous,
+            text: previous.text + word.text,
+            bbox: {
+              x0: Math.min(previous.bbox.x0, word.bbox.x0),
+              y0: Math.min(previous.bbox.y0, word.bbox.y0),
+              x1: Math.max(previous.bbox.x1, word.bbox.x1),
+              y1: Math.max(previous.bbox.y1, word.bbox.y1),
+            },
+          };
+        } else words.push(word);
+      }
+      return { ...line, text: join(line.text), words };
+    }),
   };
 }
 
