@@ -13,7 +13,7 @@
 
 import { likeliestLetters } from './beam';
 import { findBoxes, isInside, joinPieces, outerBox, partOf } from './boxes';
-import { closerLook, columnGaps, FINDER_SIZE, inkOf, lineInput, pageInput } from './crop';
+import { closerLook, columnGaps, FINDER_SIZE, inkOf, lineInput, pageInput, uprightLines } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
 import { cutAtGutters } from './gutters';
 import { habitsOf, scoresOf, traceOf } from './habits';
@@ -23,6 +23,9 @@ import { readingOrder } from './order';
 /** White space to take along when a line is cut out, in line heights. */
 const MARGIN_ENDS = 0.3;
 const MARGIN_SIDES = 0.06;
+
+/** What a box has beyond the side of a cell is no cell, if it is narrower than this (line heights). */
+const SLIVER = 0.35;
 
 /** The line reader gives one answer per this many pixels of its input. */
 const STEP = 8;
@@ -187,10 +190,13 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
  * @returns {LineCut}
  */
 export function cutLine(image, box) {
-  const { ink: _, borders: __, ...line } = box;
+  const { ink: _, borders: __, room = [Infinity, Infinity], ...line } = box;
+  const [left, right] = room.map((most) => Math.min(most, MARGIN_ENDS * box.height));
   const wide = {
     ...line,
-    width: box.width + 2 * MARGIN_ENDS * box.height,
+    cx: box.cx + ((right - left) / 2) * Math.cos(box.angle),
+    cy: box.cy + ((right - left) / 2) * Math.sin(box.angle),
+    width: box.width + left + right,
     height: box.height * (1 + 2 * MARGIN_SIDES),
   };
   return { ...lineInput(image, wide), box: wide };
@@ -269,14 +275,34 @@ const weight = (words) => confidenceOf(words) ** 2 * words.reduce((sum, word) =>
 
 /**
  * Make lines of what the finder found: boxes that are pieces of one line are
- * joined, and those that lie over several columns cut where the gaps are.
+ * joined, and those that lie over several cells or columns cut at the printed
+ * lines between them, or where the gaps are.
  */
 export function toLines(image, boxes) {
-  return cutAtGutters(joinPieces(boxes, (box) => inkOf(image, box))).flatMap((box) => {
+  const lines = joinPieces(boxes, (box) => inkOf(image, box)).flatMap((box) => cutAtSides(image, box));
+  return cutAtGutters(lines).flatMap((box) => {
     if (box.width < MIN_JOINED * box.height) return [box];
     const gaps = columnGaps(image, box, MIN_WHITE);
     return [0, ...gaps.map((gap) => gap.to)].map((from, i) => partOf(box, from, gaps[i]?.from ?? box.width));
   });
+}
+
+/**
+ * The parts of a box between the upright lines printed there. The reader would take
+ * such a line for a bracket or an ا, so the margin ends before it, too.
+ */
+function cutAtSides(image, box) {
+  const margin = MARGIN_ENDS * box.height;
+  const sides = uprightLines(image, box, -margin, box.width + margin);
+  if (!sides.length) return [box];
+  const parts = [...sides, null].flatMap((side, i) => {
+    const from = sides[i - 1]?.to ?? -Infinity;
+    const to = side?.from ?? Infinity;
+    if (Math.min(to, box.width) - Math.max(from, 0) < SLIVER * box.height) return [];
+    const part = partOf(box, from, to);
+    return [{ ...part, ...inkOf(image, part), room: [Math.max(0, -from), Math.max(0, to - box.width)] }];
+  });
+  return parts.length ? parts : [box];
 }
 
 /**

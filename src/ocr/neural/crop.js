@@ -162,6 +162,14 @@ const BORDER_SLANT = 0.25;
 const BORDER_POINTS = 8;
 const BORDER_ROWS = 24;
 
+/** An upright line, the side of a cell or the line between two columns, runs on above
+ * the text and below by at least this much, which no letter does (line heights) ... */
+const SIDE_PAST = 0.2;
+
+/** ... at this share of its points, and stands out from the paper by this much (0 to 255) at least. */
+const SIDE_WHOLE = 0.9;
+const SIDE_FAINT = 24;
+
 /** The box of a line as brightness, seen at points this far above and below its middle. */
 function pointsAround(image, box, middle) {
   const step = box.height / POINTS;
@@ -265,6 +273,58 @@ function borderAt(image, box, way, contrast) {
     }
   }
   return 0;
+}
+
+/**
+ * The upright lines printed in a box or near its ends: the sides of cells, or what
+ * stands between two columns.
+ *
+ * @param {{data: Uint8ClampedArray, width: number, height: number}} image
+ * @param {import('./boxes').TiltedBox} box
+ * @param {number} from  where to look, as distances from the left end of the box ...
+ * @param {number} to    ... in pixels; less than 0 is outside
+ * @returns {Array<{from: number, to: number}>}  a little wider than they are, from left to right
+ */
+export function uprightLines(image, box, from, to) {
+  const { height } = box;
+  const step = Math.max(1, height / BORDER_ROWS);
+  const beside = Math.max(1, Math.round((BORDER_BESIDE * height) / step));
+  const width = Math.round((to - from) / step) + 2 * beside;
+  const long = (1 + 2 * SIDE_PAST) * height;
+  const rows = Math.round((BORDER_POINTS * long) / height);
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  const start = from - beside * step - box.width / 2;
+  const grid = glance(image, {
+    width, height: rows, x: box.cx + start * cos + (long / 2) * sin, y: box.cy + start * sin - (long / 2) * cos,
+    ux: step * cos, uy: step * sin, vx: -(long / rows) * sin, vy: (long / rows) * cos,
+  });
+  const [low, high] = grid.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [255, 0]);
+  const least = Math.max(SIDE_FAINT, 2 * BORDER_FAINT * (high - low));
+  const mayMiss = Math.floor((1 - SIDE_WHOLE) * rows);
+  const found = [];
+  // Dark on light paper, or light on dark.
+  for (const sign of [1, -1]) {
+    const isLine = (x, y) => {
+      const at = y * width + x;
+      return sign * (grid[at - beside] - grid[at]) > least && sign * (grid[at + beside] - grid[at]) > least;
+    };
+    for (let top = beside; top < width - beside; top++) {
+      for (let bottom = Math.max(beside, top - beside); bottom <= Math.min(width - beside - 1, top + beside); bottom++) {
+        let missed = 0;
+        for (let y = 0; y < rows && missed <= mayMiss; y++) {
+          if (!isLine(Math.round(top + ((bottom - top) * y) / (rows - 1)), y)) missed += 1;
+        }
+        if (missed <= mayMiss) found.push({ from: from + (Math.min(top, bottom) - 2 * beside) * step, to: from + (Math.max(top, bottom) + 1) * step });
+      }
+    }
+  }
+  return found.sort((a, b) => a.from - b.from).reduce((lines, { from: a, to: b }) => {
+    const last = lines[lines.length - 1];
+    if (last && a < last.to) last.to = Math.max(last.to, b);
+    else lines.push({ from: a, to: b });
+    return lines;
+  }, []);
 }
 
 /**

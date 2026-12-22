@@ -144,18 +144,38 @@ describe('toReadingOrder', () => {
     });
   });
 
-  it('closes the wide gap some typefaces leave behind a point or a comma', () => {
-    expect(read('ىن 1, 250 ۇئ')).toBe('ئۇ 1,250 نى');
-    expect(read('12, 500, 000')).toBe('12,500,000');
-    expect(read('kg 3. 5 راب')).toBe('بار 3.5 kg');
-    expect(read('ىتقاۋ 9: 30')).toBe('9:30 ۋاقتى');
-    expect(read('www. example. com/ab :روت')).toBe('تور: www.example.com/ab');
-    expect(read('E-mail: ada@example. com')).toBe('E-mail: ada@example.com');
-    // Here the space is one: numbers one after the other, volume and pages, the next sentence.
-    expect(read('250 ,1')).toBe('1, 250');
-    expect(read('ىن Vol. 12, 345-350 ۇئ')).toBe('ئۇ Vol. 12, 345-350 نى');
-    expect(read('1. 2019 was a year')).toBe('1. 2019 was a year');
-    expect(read('see www.example.com. It is')).toBe('see www.example.com. It is');
+  describe('typefaces that leave a wide gap beside a point or a comma', () => {
+    /** The same words as they stand on the page. */
+    const onPage = (text) => text.split(' ').reverse().map((word) => (/[\u0621-\u06d5]/.test(word) ? [...word].reverse().join('') : word)).join(' ');
+    /** A Uyghur word, what stands on the page to the left of it, and another word. */
+    const between = (figures) => read(`${onPage('يۈەن')} ${figures} ${onPage('باھاسى')}`);
+
+    it('closes it inside a number', () => {
+      expect(between('1, 250')).toBe('باھاسى 1,250 يۈەن');
+      expect(between('1 ,250')).toBe('باھاسى 1,250 يۈەن');
+      expect(between('12 ,500 ,000')).toBe('باھاسى 12,500,000 يۈەن');
+      expect(between('3 .5')).toBe('باھاسى 3.5 يۈەن');
+      expect(read(`kg 3. 5 ${onPage('ئېغىرلىقى')}`)).toBe('ئېغىرلىقى 3.5 kg');
+      expect(read('31 .82')).toBe('31.82');
+      expect(read('9 :30')).toBe('9:30');
+    });
+
+    it('closes it in an address', () => {
+      expect(read(`www. example. com/ab :${onPage('تور')}`)).toBe('تور: www.example.com/ab');
+      expect(read('E-mail: ada@example. com')).toBe('E-mail: ada@example.com');
+    });
+
+    it('leaves a space where there is one', () => {
+      expect(read(`${onPage('يىلى')} -1958`)).toBe('1958- يىلى');
+      expect(read(`${onPage('يىللار')} -60 -50`)).toBe('50- 60- يىللار');
+      expect(between('250 ,1')).toBe('باھاسى 1, 250 يۈەن');
+      expect(between('2024 ,350')).toBe('باھاسى 350, 2024 يۈەن');
+      expect(between('8 .9 .2011')).toBe('باھاسى 2011. 9. 8 يۈەن');
+      expect(read(`${onPage('دانە')} 15 .2`)).toBe('2. 15 دانە');
+      expect(between('Vol. 12, 345-350')).toBe('باھاسى Vol. 12, 345-350 يۈەن');
+      expect(read('1. 2019 was a year')).toBe('1. 2019 was a year');
+      expect(read('see www.example.com. It is')).toBe('see www.example.com. It is');
+    });
   });
 
   it('knows Latin letters with marks', () => {

@@ -56,6 +56,40 @@ describe('boxes over two columns', () => {
   });
 });
 
+describe('the cells of a table', () => {
+  const drawn = (parts, sides) => {
+    const image = page(400, 100, parts);
+    for (const x of sides) for (let y = 0; y < 100; y++) image.data.fill(0, (y * 400 + x) * 4, (y * 400 + x + 2) * 4);
+    for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+    return image;
+  };
+  const ends = ({ cx, width }) => [cx - width / 2, cx + width / 2];
+
+  it('are read one by one, although the finder took two for one', () => {
+    const boxes = toLines(drawn([{ x0: 40, x1: 180, cy: 50 }, { x0: 212, x1: 360, cy: 50 }], [195]), [box(32, 368, 50, 24)]);
+    expect(boxes).toHaveLength(2);
+    expect(ends(boxes[0])[1]).toBeLessThan(195);
+    expect(ends(boxes[1])[0]).toBeGreaterThan(197);
+  });
+
+  it('end before their sides, which would look like a bracket', () => {
+    const image = drawn([{ x0: 60, x1: 340, cy: 50 }], [48, 351]);
+    const [cell, ...others] = toLines(image, [box(54, 346, 50, 24)]);
+    expect(others).toEqual([]);
+    const [left, right] = ends(cutLine(image, cell).box);
+    expect(left).toBeGreaterThan(50);
+    expect(right).toBeLessThan(351);
+    // Elsewhere there is some room on both sides.
+    const free = page(400, 100, [{ x0: 60, x1: 340, cy: 50 }]);
+    expect(ends(cutLine(free, toLines(free, [box(54, 346, 50, 24)])[0]).box).map(Math.round)).toEqual([47, 353]);
+  });
+
+  it('leave nothing over beyond the side that a box reached over', () => {
+    const image = drawn([{ x0: 60, x1: 340, cy: 50 }], [48, 348]);
+    expect(toLines(image, [box(44, 354, 50, 24)])).toHaveLength(1);
+  });
+});
+
 describe('two columns standing close together', () => {
   const at = (text, x0, x1, cy) => ({ text, confidence: 0.9, bbox: { x0, x1, y0: cy - 10, y1: cy + 10 } });
 

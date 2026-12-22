@@ -18,6 +18,7 @@
  * @property {number} score   how sure the finder is, 0..1
  * @property {Array<{from: number, to: number, rule: boolean}>} [ink]  its pieces, see inkOf in crop.js
  * @property {number[]} [borders]  how far below its middle (above: less than 0) printed lines run that may be the borders of a cell
+ * @property {[number, number]} [room]  so far beyond its left and right end is nothing printed that is not part of it
  */
 
 /** A pixel belongs to a line from this value on. */
@@ -312,6 +313,7 @@ export function partOf(box, from, to) {
     cx: box.cx + shift * Math.cos(box.angle),
     cy: box.cy + shift * Math.sin(box.angle),
     width: end - start,
+    ...(box.room && { room: [start > 0 ? Infinity : box.room[0], end < box.width ? Infinity : box.room[1]] }),
     ...(box.ink && {
       ink: box.ink.filter((piece) => piece.to > start && piece.from < end)
         .map((piece) => ({ ...piece, from: Math.max(piece.from, start) - start, to: Math.min(piece.to, end) - start })),

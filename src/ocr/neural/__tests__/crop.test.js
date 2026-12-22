@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closerLook, FINDER_SIZE, inkOf, LINE_HEIGHT, lineInput, pageInput } from '../crop';
+import { closerLook, FINDER_SIZE, inkOf, LINE_HEIGHT, lineInput, pageInput, uprightLines } from '../crop';
 
 function picture(width, height, paint) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -183,5 +183,52 @@ describe('the border of a cell', () => {
     expect(inkOf(page([], [next]), box).borders).toEqual([]);
     // Nor is a thick bar a border.
     expect(inkOf(page([], [(x, y) => y >= 104 && y < 124]), box).borders).toEqual([]);
+  });
+});
+
+describe('uprightLines', () => {
+  const box = { cx: 200, cy: 80, width: 200, height: 40, angle: 0 };
+  /** Words from 105 to 180 and from 190 to 295; `thin` are upright lines two pixels wide: [x at the top, x at the bottom, from, to]. */
+  const page = (thin, [ink, paper] = [20, 240]) => picture(400, 160, (x, y) => {
+    const isInk = [[105, 180], [190, 295]].some(([from, to]) => x >= from && x < to && (x - from) % 6 < 3) && y >= 68 && y < 92;
+    const isLine = thin.some(([top, bottom, from = 0, to = 160]) => y >= from && y < to && Math.abs(x - top - ((bottom - top) * y) / 160) < 1);
+    const grey = isInk || isLine ? ink : paper;
+    return [grey, grey, grey];
+  });
+  const found = (image, at = box) => uprightLines(image, at, -12, at.width + 12);
+  /** Does it tell where a line runs, and not much more than that? */
+  const isAt = ({ from, to }, x) => from <= x - 101 && to >= x - 99 && to - from < 24;
+
+  it('are the sides of cells, in the box and near its ends', () => {
+    expect(found(page([]))).toEqual([]);
+    const sides = found(page([[94, 94], [185, 185], [305, 305]]));
+    expect(sides).toHaveLength(3);
+    expect(sides.map((side, i) => isAt(side, [94, 185, 305][i]))).toEqual([true, true, true]);
+    expect(found(page([[80, 80], [320, 320]]))).toEqual([]);
+  });
+
+  it('may be faint, light on dark, and not quite upright', () => {
+    expect(found(page([[185, 185]], [190, 240]))).toHaveLength(1);
+    expect(found(page([[185, 185]], [250, 60]))).toHaveLength(1);
+    expect(found(page([[182, 188]]))).toHaveLength(1);
+  });
+
+  it('run on above the text and below it, which no letter does', () => {
+    // An ا, a bracket, and something that hangs down from above.
+    expect(found(page([[185, 185, 66, 94]]))).toEqual([]);
+    expect(found(page([[185, 185, 62, 98]]))).toEqual([]);
+    expect(found(page([[185, 185, 0, 92]]))).toEqual([]);
+  });
+
+  it('are seen from a tilted box, too', () => {
+    const angle = 0.1;
+    const tilted = picture(400, 160, (x, y) => {
+      const along = (x - 200) * Math.cos(angle) + (y - 80) * Math.sin(angle);
+      return Math.abs(along - 60) < 1 ? [20, 20, 20] : [240, 240, 240];
+    });
+    const [side, ...others] = found(tilted, { ...box, angle });
+    expect(others).toEqual([]);
+    expect(side.from).toBeLessThan(160);
+    expect(side.to).toBeGreaterThan(160);
   });
 });

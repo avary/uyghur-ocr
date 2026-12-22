@@ -82,21 +82,45 @@ export const isStraight = ({ 0: text, groups }) =>
   Boolean(groups.group || (groups.span && isRising(text))) && !PLAIN.test(text);
 
 /**
- * Some typefaces leave so much white behind a point or a comma that it looks like a
- * space: "1, 250", "9: 30", "www. example. com". Where a line runs from right to left
- * a mark that ends something stands on the left of it, so a number with one at its
- * right foot is not over yet.
+ * Some typefaces leave so much white on one side of a point or a comma that it looks
+ * like a space: "1, 250", "9: 30", "www. example. com" or, on the other side, "1 ,250",
+ * which read from right to left would be "250, 1". Behind the hyphen of "1996- يىلى"
+ * there may be a real one: many people type it.
  */
 const NUMBER_WITH_GAPS = new RegExp(
-  `(?<other>${TURNED_UNIT}|${TURNED_DEGREES}|${LATIN})|[0-9]+(?:(?:[.,:/،]|, (?=[0-9]{3}(?![0-9]))|\\. (?=[0-9])|: (?=[0-5][0-9](?![0-9])))[0-9]+)+`, 'g');
+  `(?<other>${TURNED_UNIT}|${TURNED_DEGREES}|${LATIN})|[0-9]+(?:(?:[.,:/-] ?| [.,:/])[0-9]+)+`, 'g');
 const ADDRESS_WITH_GAPS = new RegExp(
   `(?:www|https?://[${LETTER}0-9-]+|[${LETTER}0-9._-]+@[${LETTER}0-9-]+)(?:\\.(?:[${LETTER}0-9]| [a-z])[${LETTER}0-9/?=&%#~_+-]*)+`, 'g');
 
+/** Is the number not over at this mark, although there is white beside it? */
+function goesOn(mark, before, after, { isAlone, isFirst, numbers }) {
+  if (mark.includes(',')) return before.length < 4 && after.length === 3;
+  if (mark.includes(':')) return before.length < 3 && /^[0-5][0-9]$/.test(after);
+  if (mark !== ' .') return true;
+  // At the start of a line "2. 15" is the second item. "2011. 9. 8" is a day, and stays as it is.
+  const isDay = numbers[0].length < 4 && numbers[numbers.length - 1].length === 4;
+  return (isAlone || !isFirst) && (before.length < 4 || numbers.length > 2) && !isDay;
+}
+
 /** Where in a line the spaces are that are none. In a line of English a number may well follow a full stop. */
 export function falseSpaces(text, isEnglish) {
-  const found = [...text.matchAll(ADDRESS_WITH_GAPS)];
-  if (!isEnglish) found.push(...[...text.matchAll(NUMBER_WITH_GAPS)].filter((run) => !run.groups.other));
-  return new Set(found.flatMap(({ 0: run, index }) => [...run].flatMap((c, i) => (c === ' ' ? [index + i] : []))));
+  const found = [];
+  const add = (run, at) => { for (let i = 0; i < run.length; i++) if (run[i] === ' ') found.push(at + i); };
+  for (const { 0: run, index } of text.matchAll(ADDRESS_WITH_GAPS)) add(run, index);
+  if (isEnglish) return new Set(found);
+  for (const { 0: run, index, groups } of text.matchAll(NUMBER_WITH_GAPS)) {
+    if (groups.other || !run.includes(' ')) continue;
+    const parts = run.split(/( ?[.,:/-] ?)/);
+    const about = {
+      isAlone: run.length === text.length, isFirst: index + run.length === text.length, numbers: parts.filter((_, i) => i % 2 === 0),
+    };
+    let at = index;
+    parts.forEach((part, i) => {
+      if (i % 2 && goesOn(part, parts[i - 1], parts[i + 1], about)) add(part, at);
+      at += part.length;
+    });
+  }
+  return new Set(found);
 }
 
 /** Does the line's right end, where reading begins, belong to a Latin word? */
