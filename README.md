@@ -79,6 +79,7 @@ npm run dev        # http://localhost:5173
 | `npm test` | Unit tests (Vitest) |
 | `npm run lint` | ESLint |
 | `npm run bench` | Accuracy benchmark (needs Chromium; see `bench/README.md`) |
+| `npm run add:pages` | Check a corrected book and add it to `dataset/real/` |
 | `npm run dataset` | Build the open test set (needs Chromium) |
 | `npm run build:lexicon` | Rebuild the word list from a Uyghur Wikipedia dump |
 | `npm run vendor:tesseract` | Copy the Tesseract engine and models into `public/` for fully offline use |
