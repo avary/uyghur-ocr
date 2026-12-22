@@ -44,13 +44,14 @@ Every picture is made while it learns, and never shown twice.
 | 26% | Real photos of words on signs, each time tilted, cut and coloured a little differently | 1,613 photos of [Uyghur_OCR_SUST_RUST](https://huggingface.co/datasets/anke01/Uyghur_OCR_SUST_RUST) (MIT), nine in ten of its training part; the others are for the checks |
 
 - **Fonts** are named at the top of `draw.py`: UKIJ fonts from
-  [gheyret/uyfonts](https://github.com/gheyret/uyfonts) in `FONTS`, and those of
+  [UyCode/uyfonts](https://github.com/UyCode/uyfonts) in `FONTS`, and those of
   [Google Fonts](https://github.com/google/fonts/tree/main/ofl) in `FONTS/google`.
   They are not in this repository, and a font that is missing is left out. Check
   their terms: some UKIJ fonts say "All rights reserved" in the file.
 - **Never used for teaching**, so that they can be used for measuring: all
-  ALKATIP fonts, Amiri, Scheherazade New, Harmattan, UKIJ Ekran and UKIJ Qara, the
-  test part of the photos, and the text in `bench/corpus/`.
+  ALKATIP fonts, Alp, Tuz, Layli, UKIJ Ekran, UKIJ Qara, Amiri, Scheherazade New,
+  Harmattan, FreeSerif and DejaVu Sans, the test part of the photos, and the text
+  in `bench/corpus/`.
 
 ## Things that helped
 

@@ -159,8 +159,19 @@ describe('the border of a cell', () => {
   });
 
   it('may be faint, and not quite in the direction of the text', () => {
-    expect(inkOf(page([[60, 340, 108, 114, 205]]), box).inCell).toBe(true);
+    expect(inkOf(page([[60, 340, 108, 114, 190]]), box).inCell).toBe(true);
     expect(inkOf(page([[60, 340, 98, 132]]), box).inCell).toBe(false);
+  });
+
+  it('is told from the grey stripes of a dirty scanner, which are soft', () => {
+    // Darkest at y = 106, half as dark five pixels further on; for the border it is one pixel.
+    const striped = (half) => picture(400, 160, (x, y) => {
+      const isInk = [[105, 180], [190, 295]].some(([from, to]) => x >= from && x < to && (x - from) % 6 < 3) && y >= 68 && y < 92;
+      const grey = isInk ? 20 : 240 - 70 * 2 ** -(((y - 106) / half) ** 2);
+      return [grey, grey, grey];
+    });
+    expect(inkOf(striped(1), box).inCell).toBe(true);
+    expect(inkOf(striped(5), box).inCell).toBe(false);
   });
 
   it('is told from the next line of print by the white between words', () => {

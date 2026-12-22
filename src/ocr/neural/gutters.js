@@ -102,7 +102,7 @@ const NUMBERS = 3;
 const BEHIND_NUMBERS = 0.85;
 
 /** Where at least this share of the lines has a printed line above or below, it is the
- * border of their cells. In practice tables 85% had one, elsewhere 1%. */
+ * border of their cells. In practice tables 80% had one, elsewhere under 1%. */
 const IN_CELLS = 1 / 3;
 
 /** From this many rows on the length of the lines can be told. */

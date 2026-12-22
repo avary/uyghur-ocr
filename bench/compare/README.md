@@ -17,12 +17,22 @@ python3 bench/compare/damage.py                             # scans, photos, old
 node bench/compare/signs.mjs /path/to/dataset               # real photos of signs
 ```
 
-- **Fonts** are not in this repository, because their terms differ. The ALKATIP
-  and UKIJ fonts are in [gheyret/uyfonts](https://github.com/gheyret/uyfonts) and
-  [ukij/fonts-for-uyghur-arabic-script](https://github.com/ukij/fonts-for-uyghur-arabic-script);
-  Amiri, Harmattan and Scheherazade New are on
-  [Google Fonts](https://github.com/google/fonts/tree/main/ofl). Put the files
-  named in `make-pages.mjs` into one folder.
+That is the first set. There are two more, with other texts, typefaces and
+newspaper sheets. We learned from our mistakes on the first two; nobody had looked
+at the third before every tool had read it. Each goes into a folder of its own:
+
+```sh
+node bench/compare/make-pages.mjs /path/to/fonts bench/compare/work3 ug_udt-ud-test.conllu --set=3
+python3 bench/compare/damage.py bench/compare/work3
+```
+
+- **Fonts** are not in this repository, because their terms differ. The Uyghur
+  ones (ALKATIP, UKIJ, Alp, Tuz, Layli) are in
+  [UyCode/uyfonts](https://github.com/UyCode/uyfonts); Amiri, Harmattan and
+  Scheherazade New are on [Google Fonts](https://github.com/google/fonts/tree/main/ofl).
+  FreeSerif is part of GNU FreeFont, and [DejaVu Sans](https://dejavu-fonts.github.io/)
+  has its own site; most Linux systems offer both. Put the files named in
+  `make-pages.mjs` into one folder, with `_` for the spaces in their names.
 - **Text**: articles of Uyghur Wikipedia that nothing here has learned from
   (`bench/corpus/`), and stories from the
   [Uyghur Dependency Treebank](https://github.com/UniversalDependencies/UD_Uyghur-UDT)

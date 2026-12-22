@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 cv2.setNumThreads(1)
 
 # Fonts are not in this repository. NAME*3 is drawn three times as often as
-# NAME. UKIJ fonts: https://github.com/gheyret/uyfonts; the ones from "google/"
+# NAME. UKIJ fonts: https://github.com/UyCode/uyfonts; the ones from "google/"
 # (SIL Open Font License): https://github.com/google/fonts/tree/main/ofl
 PRINT = '''
 UKIJBasma*3 UKIJCJK*2 UKIJEs*3 UKIJEsBold UKIJEsC UKIJEsT*2 UKIJEsQ UKIJInichke UKIJInichkeb UKIJKesme UKIJKesme-b
@@ -36,9 +36,9 @@ UKIJSaet UKIJTitle UKIJTiken UKIJKuYol UKIJTzNeqish Nurjanbay_Kosh_karak Nurjanb
 google/NotoNastaliqUrdu_wght_ UKIJEsBold*3 UKIJEsQ*2 UKIJTuzBold*3 UKIJTuzBB*2 UKIJTzTrBold*2 UKIJSlsTom*2
 UKIJInichkeb*2 UKIJTuT*3 UKIJKesmeTuz-b*2 UKIJNsqb*2 UKIJEsT*2 UKIJTuz*2 google/NotoSansArabic_wdth_wght_
 google/IBMPlexSansArabic-Bold*2 google/Lateef-Bold google/Mirza-Bold google/NotoKufiArabic_wght_*2 google/Kufam_wght_'''
-# Never drawn for a lesson. These are for the checks along the way; all ALKATIP
-# fonts, Amiri, Scheherazade New, Harmattan and UKIJ Ekran are left for the
-# comparison in docs/ocr-comparison.md.
+# Never drawn for a lesson. These are for the checks along the way; the fonts
+# named in bench/compare/make-pages.mjs are left for the comparison in
+# docs/ocr-comparison.md.
 CHECKS = 'UKIJQara UKIJQara-b UKIJTor'
 
 # Letters that join to the one after them.

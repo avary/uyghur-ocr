@@ -144,10 +144,13 @@ const RULE_HEIGHT = 0.6;
 const BORDER_NEAR = 0.9;
 const BORDER_PAST = 0.5;
 
-/** It is a thin line, darker than what is this far above it and below (line heights) by
- * this share of the difference between paper and ink: on a photo it may be faint ... */
-const BORDER_BESIDE = 0.2;
-const BORDER_FAINT = 0.08;
+/**
+ * It is a thin line, darker than what is this close above it and below (line heights) by
+ * this share of the difference between paper and ink: on a photo it may be faint. The grey
+ * stripes a dirty scanner leaves are soft, and not much lighter so near their middle ...
+ */
+const BORDER_BESIDE = 0.1;
+const BORDER_FAINT = 0.12;
 
 /** ... at this share of its points. A line of print is not: there is white between its words. */
 const BORDER_WHOLE = 0.85;
