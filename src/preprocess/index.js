@@ -9,7 +9,7 @@ import { toRaster, toDataUrl } from './canvas';
 import { PRESETS } from './pipeline';
 import { runPipelineOffThread } from './offthread';
 
-export { PRESETS, runPipeline, resolvePreset, upscaleFactor } from './pipeline';
+export { LINE_READER_PRESET, PRESETS, runPipeline, resolvePreset, upscaleFactor } from './pipeline';
 export { analyze } from './analyze';
 export { estimateSkew, deskew } from './deskew';
 export { findPage, warpPerspective, pageAspect } from './perspective';

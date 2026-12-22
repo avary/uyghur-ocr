@@ -80,9 +80,12 @@ export const PRESETS = /** @type {const} */ ([
   'none',
 ]);
 
+/** Not a choice in the settings: what the line reader gets (see runPipeline, 1c). */
+export const LINE_READER_PRESET = 'lines';
+
 /**
  * @typedef {object} PreprocessOptions
- * @property {typeof PRESETS[number]} [preset='auto']
+ * @property {typeof PRESETS[number] | typeof LINE_READER_PRESET} [preset='auto']
  * @property {{brightness?: number, contrast?: number, rotation?: number}} [adjustments]
  *   The user's manual slider values, baked into the pixels handed to OCR.
  * @property {boolean} [deskew]      force on/off, overriding the preset
@@ -98,7 +101,7 @@ export const PRESETS = /** @type {const} */ ([
  * @typedef {object} PreprocessResult
  * @property {import('./raster').Raster} image
  * @property {string[]} steps        human-readable log of what was applied
- * @property {import('./analyze').ImageStats} stats
+ * @property {import('./analyze').ImageStats|null} stats  null for the line reader, which needs none
  * @property {number} skewAngle      degrees corrected (0 when none)
  * @property {string} preset         the preset actually resolved and used
  * @property {number[][]|null} straightened  the page's corners in the input
@@ -250,6 +253,17 @@ export function runPipeline(input, options = {}) {
       straightened = page.corners;
       steps.push(`straighten page (perspective corrected; the page filled ${Math.round(page.coverage * 100)}% of the photo)`);
     }
+  }
+
+  // 1c. The line reader (src/ocr/neural) was taught on pictures as they come,
+  //     with their colours, shadows and grain. Cleaning would only take away.
+  if (requestedPreset === LINE_READER_PRESET) {
+    const factor = maxEdge / Math.max(img.width, img.height);
+    if (factor < 1) {
+      img = resize(img, img.width * factor, img.height * factor);
+      steps.push(`downscale to ${maxEdge}px max edge`);
+    }
+    return { image: img, steps, stats: null, skewAngle: 0, preset: requestedPreset, straightened };
   }
 
   // 2. Measure, then decide.

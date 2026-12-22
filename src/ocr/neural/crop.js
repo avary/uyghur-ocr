@@ -85,6 +85,44 @@ export function lineInput(image, box) {
   return { data, width, height: LINE_HEIGHT, scale: along };
 }
 
+/** A column of pixels is empty when it varies less than this share of what inked ones do. */
+const EMPTY = 0.25;
+
+/**
+ * The widest white strip across a line, between two distances from its left end.
+ *
+ * @param {{data: Uint8ClampedArray, width: number, height: number}} image
+ * @param {import('./boxes').TiltedBox} box
+ * @returns {{from: number, to: number}|null}  distances from the left end of the box
+ */
+export function whiteStrip(image, box, from, to) {
+  const input = lineInput(image, box);
+  const inked = Math.round(box.width / input.scale);
+  // How much each column varies from top to bottom (green plane): ink or not.
+  const range = new Float32Array(Math.min(inked, input.width));
+  for (let x = 0; x < range.length; x++) {
+    let low = 1;
+    let high = -1;
+    for (let y = 0; y < LINE_HEIGHT; y++) {
+      const v = input.data[(LINE_HEIGHT + y) * input.width + x];
+      if (v < low) low = v;
+      if (v > high) high = v;
+    }
+    range[x] = high - low;
+  }
+  const inkLevel = [...range].sort((a, b) => a - b)[Math.floor(range.length * 0.8)];
+  const first = Math.max(0, Math.floor(from / input.scale));
+  const last = Math.min(range.length, Math.ceil(to / input.scale));
+  let best = null;
+  let start = first;
+  for (let x = first; x <= last; x++) {
+    if (x < last && range[x] < EMPTY * inkLevel) continue;
+    if (!best || x - start > best.to - best.from) best = { from: start, to: x };
+    start = x + 1;
+  }
+  return best && best.to > best.from ? { from: best.from * input.scale, to: best.to * input.scale } : null;
+}
+
 /**
  * Sample a grid out of the picture: output pixel (i, j) covers the picture
  * from (x, y) + i·u + j·v to the next grid point. Several points per output

@@ -27,6 +27,9 @@ const MIN_COLUMN = 5.5;
 /** Two boxes stand on one row when they share this much of the lower one's height. */
 const SAME_ROW = 0.5;
 
+/** How far up and down to look for the gutter a joined line crosses, in line heights. */
+const GUTTER_REACH = 9;
+
 /** A new paragraph: this many times the usual distance to the line above. */
 const PARAGRAPH_GAP = 1.45;
 
@@ -55,6 +58,65 @@ export function pageTilt(boxes) {
   return 0;
 }
 
+/** The boxes as they lie on a level page; `mirror` -1 counts from the right. */
+function level(boxes, mirror = 1) {
+  const tilt = pageTilt(boxes);
+  const cos = Math.cos(tilt);
+  const sin = Math.sin(tilt);
+  return boxes.map((box, index) => {
+    const x = (box.cx * cos + box.cy * sin) * mirror;
+    const y = box.cy * cos - box.cx * sin;
+    return { index, y, height: box.height, x0: x - box.width / 2, x1: x + box.width / 2 };
+  });
+}
+
+/** The nearest line that ends before `line` begins, on about the same row. */
+function neighbour(lines, line) {
+  let best = null;
+  for (const other of lines) {
+    if (Math.abs(other.y - line.y) < Math.max(line.height, other.height) && other.x1 < line.x0 && (!best || other.x1 > best.x1)) best = other;
+  }
+  return best;
+}
+
+/**
+ * Boxes that may be two lines in one. Where two columns stand close, the finder
+ * sometimes draws one box over both. The rows above and below give it away:
+ * they have a gap at one and the same place.
+ *
+ * @param {import('./boxes').TiltedBox[]} boxes
+ * @returns {Array<{index: number, from: number, to: number}>}
+ *   where the gap would be, as distances from the left end of the box. Whether
+ *   the picture is white there is for the caller to check: a headline is not.
+ */
+export function joinedColumns(boxes) {
+  const lines = level(boxes);
+  const gaps = [];
+  for (const line of lines) {
+    const other = neighbour(lines, line);
+    if (other && line.x0 - other.x1 >= MIN_GUTTER * line.height) gaps.push({ y: line.y, from: other.x1, to: line.x0 });
+  }
+  return lines.flatMap((line) => {
+    const least = MIN_GUTTER * line.height;
+    const near = gaps.filter((gap) => Math.abs(gap.y - line.y) < GUTTER_REACH * line.height
+      && gap.from > line.x0 + 2 * line.height && gap.to < line.x1 - 2 * line.height);
+    let best = null;
+    for (const start of near) {
+      // What this gap has in common with the others, as far as they agree.
+      let { from, to } = start;
+      let rows = 0;
+      for (const gap of near) {
+        if (Math.min(to, gap.to) - Math.max(from, gap.from) < least) continue;
+        from = Math.max(from, gap.from);
+        to = Math.min(to, gap.to);
+        rows += 1;
+      }
+      if (rows >= MIN_SIDE && (!best || rows > best.rows)) best = { rows, from, to };
+    }
+    return best ? [{ index: line.index, from: best.from - line.x0, to: best.to - line.x0 }] : [];
+  });
+}
+
 /**
  * @param {import('./boxes').TiltedBox[]} boxes
  * @param {{direction?: 'rtl'|'ltr'}} [options]
@@ -64,16 +126,8 @@ export function pageTilt(boxes) {
  */
 export function readingOrder(boxes, { direction = 'rtl' } = {}) {
   if (!boxes.length) return [];
-  const tilt = pageTilt(boxes);
-  const cos = Math.cos(tilt);
-  const sin = Math.sin(tilt);
-  const mirror = direction === 'rtl' ? 1 : -1;
   // On a level page, with "read first" always on the right.
-  const lines = boxes.map((box, index) => {
-    const x = (box.cx * cos + box.cy * sin) * mirror;
-    const y = box.cy * cos - box.cx * sin;
-    return { index, y, height: box.height, x0: x - box.width / 2, x1: x + box.width / 2 };
-  });
+  const lines = level(boxes, direction === 'rtl' ? 1 : -1);
   const parts = split(lines.sort((a, b) => a.y - b.y));
   return parts.flatMap((part, column) => toRows(part).map((row) => ({ ...row, column })));
 }
@@ -91,11 +145,7 @@ function bestGutter(lines) {
   let best = null;
   for (let i = 0; i < lines.length; i++) {
     const a = lines[i];
-    // The nearest line to the left of this one, on about the same row.
-    let b = null;
-    for (const c of lines) {
-      if (Math.abs(c.y - a.y) < Math.max(a.height, c.height) && c.x1 < a.x0 && (!b || c.x1 > b.x1)) b = c;
-    }
+    const b = neighbour(lines, a);
     if (!b) continue;
     const gutter = followGutter(lines, i, b.x1, a.x0);
     if (gutter && (!best || gutter.size > best.size)) best = gutter;

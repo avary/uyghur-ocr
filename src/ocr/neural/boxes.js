@@ -189,3 +189,20 @@ function toPicture(box, scaleX, scaleY) {
     angle: Math.atan2(across[1], across[0]),
   };
 }
+
+/**
+ * The part of a box between two distances from its left end.
+ * @param {TiltedBox} box
+ * @returns {TiltedBox}
+ */
+export function partOf(box, from, to) {
+  const start = Math.max(0, Math.min(box.width - 1, from));
+  const end = Math.max(start + 1, Math.min(box.width, to));
+  const shift = (start + end) / 2 - box.width / 2;
+  return {
+    ...box,
+    cx: box.cx + shift * Math.cos(box.angle),
+    cy: box.cy + shift * Math.sin(box.angle),
+    width: end - start,
+  };
+}

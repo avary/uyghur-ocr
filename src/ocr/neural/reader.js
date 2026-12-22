@@ -11,10 +11,11 @@
  * from outside (worker.js in the app, bench/ on the command line).
  */
 
-import { findBoxes, outerBox } from './boxes';
-import { lineInput, pageInput } from './crop';
+import { likeliestLetters } from './beam';
+import { findBoxes, outerBox, partOf } from './boxes';
+import { lineInput, pageInput, whiteStrip } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
-import { readingOrder } from './order';
+import { joinedColumns, readingOrder } from './order';
 
 /** White space to take along when a line is cut out, in line heights. */
 const MARGIN_ENDS = 0.3;
@@ -23,8 +24,22 @@ const MARGIN_SIDES = 0.06;
 /** The line reader gives one answer per this many pixels of its input. */
 const STEP = 8;
 
+/** White between two columns, in line heights; the space between words is narrower. */
+const MIN_WHITE = 0.6;
+
 /** Below this a "line" is a pattern or a picture, not text. */
 const MIN_CONFIDENCE = 0.4;
+
+/**
+ * A line cut out of the picture, ready for the reader. Plain data, so that it
+ * can be handed to another worker.
+ * @typedef {object} LineCut
+ * @property {Float32Array} data
+ * @property {number} width
+ * @property {number} height
+ * @property {number} scale   picture pixels per pixel of the cut, along the line
+ * @property {import('./boxes').TiltedBox} box  the part of the picture it shows
+ */
 
 /**
  * @param {object} options
@@ -32,19 +47,33 @@ const MIN_CONFIDENCE = 0.4;
  * @param {ArrayBuffer|Uint8Array} options.finder  the line finder, ONNX
  * @param {ArrayBuffer|Uint8Array} options.lines   the line reader, ONNX
  * @param {string[]} options.classes characters of the line reader; class 0 is "nothing new"
+ * @param {ReturnType<typeof import('./spelling').createSpelling>} [options.spelling]
+ *   helps where the picture leaves a letter open
  */
-export async function createReader({ ort, finder, lines, classes }) {
-  const settings = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 };
-  const findSession = await ort.InferenceSession.create(finder, settings);
-  const readSession = await ort.InferenceSession.create(lines, settings);
+export function createReader({ ort, finder, lines, classes, spelling = null }) {
+  // Each network starts when it is first needed: a worker that only reads
+  // lines never pays for the finder.
+  const started = new Map();
+  const start = (model) => {
+    if (!started.has(model)) {
+      started.set(model, ort.InferenceSession.create(model, {
+        executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3,
+      }));
+    }
+    return started.get(model);
+  };
 
-  const run = async (session, { data, width, height }) => {
+  const run = async (model, { data, width, height }) => {
+    const session = await start(model);
     const input = new ort.Tensor('float32', data, [1, 3, height, width]);
     const result = await session.run({ [session.inputNames[0]]: input });
     return result[session.outputNames[0]];
   };
 
   return {
+    /** Start both networks now rather than with the first page. */
+    warm: () => Promise.all([start(finder), start(lines)]),
+
     /**
      * Tilted boxes round the lines of a picture.
      * @param {{data: Uint8ClampedArray, width: number, height: number}} image  RGBA
@@ -52,35 +81,109 @@ export async function createReader({ ort, finder, lines, classes }) {
      */
     async find(image) {
       const input = pageInput(image);
-      const map = await run(findSession, input);
-      return findBoxes(
+      const map = await run(finder, input);
+      return splitColumns(image, findBoxes(
         { data: map.data, width: input.width, height: input.height },
         { scaleX: input.scaleX, scaleY: input.scaleY },
-      );
+      ));
     },
 
     /**
-     * The words in one box, in reading order, with where each stands in the picture.
+     * The words of a line, in reading order, with where each stands in the picture.
+     * @param {LineCut} cut
      * @returns {Promise<import('../types').OcrWord[]>}  confidence 0..1
      */
-    async readLine(image, box) {
-      const wide = {
-        ...box,
-        width: box.width + 2 * MARGIN_ENDS * box.height,
-        height: box.height * (1 + 2 * MARGIN_SIDES),
-      };
-      const input = lineInput(image, wide);
-      const scores = await run(readSession, input);
-      const letters = toReadingOrder(lettersSeen(scores.data, scores.dims[1], classes));
-      return toWords(letters).map(({ text, confidence, from, to }) => ({
+    async read(cut) {
+      const scores = await run(lines, cut);
+      const steps = scores.dims[1];
+      const letters = spelling
+        ? likeliestLetters(scores.data, steps, classes, spelling)
+        : lettersSeen(scores.data, steps, classes);
+      return toWords(toReadingOrder(letters)).map(({ text, confidence, from, to }) => ({
         text,
         confidence,
-        bbox: partOf(wide, from * STEP * input.scale, (to + 1) * STEP * input.scale),
+        bbox: round(outerBox(partOf(cut.box, from * STEP * cut.scale, (to + 1) * STEP * cut.scale))),
       }));
     },
 
-    release: () => Promise.all([findSession.release(), readSession.release()]),
+    release: async () => {
+      const sessions = [...started.values()];
+      started.clear();
+      await Promise.all(sessions.map(async (session) => (await session).release()));
+    },
   };
+}
+
+/**
+ * Cut a line out of the picture, with a little of the white round it.
+ * @returns {LineCut}
+ */
+export function cutLine(image, box) {
+  const wide = {
+    ...box,
+    width: box.width + 2 * MARGIN_ENDS * box.height,
+    height: box.height * (1 + 2 * MARGIN_SIDES),
+  };
+  return { ...lineInput(image, wide), box: wide };
+}
+
+/**
+ * Everything the reader may need of a picture, so that the picture itself can go.
+ * @returns {{boxes: import('./boxes').TiltedBox[], cuts: LineCut[], whole: LineCut|null}}
+ *   whole: the picture as one line, where that is a possibility
+ */
+export function cutPage(image, boxes) {
+  const { width, height } = image;
+  const row = boxes.every((box) => Math.abs(box.cy - boxes[0].cy) < 0.6 * Math.max(box.height, boxes[0].height));
+  const all = { cx: width / 2, cy: height / 2, width, height, angle: 0, score: 1 };
+  return {
+    boxes,
+    cuts: boxes.map((box) => cutLine(image, box)),
+    whole: row && width > height ? { ...lineInput(image, all), box: all } : null,
+  };
+}
+
+/**
+ * Read the lines of a page and put it together.
+ *
+ * @param {ReturnType<typeof cutPage>} page
+ * @param {(cut: LineCut) => Promise<import('../types').OcrWord[]>} read
+ *   reads one line; called for all lines at once, so several workers can share them
+ * @param {{direction?: 'rtl'|'ltr', onProgress?: (share: number) => void}} [options]
+ */
+export async function readLines({ boxes, cuts, whole }, read, { direction = 'rtl', onProgress } = {}) {
+  const total = cuts.reduce((sum, cut) => sum + cut.width, 0) || 1;
+  const found = new Array(cuts.length);
+  let done = 0;
+  // The longest lines first, so that no worker is left with one at the end.
+  const order = cuts.map((cut, i) => i).sort((a, b) => cuts[b].width - cuts[a].width);
+  await Promise.all(order.map(async (i) => {
+    const size = cuts[i].width;
+    found[i] = await read(cuts[i]);
+    done += size;
+    onProgress?.(done / total);
+  }));
+  // One word cut out of a photo fills the picture to its edges, but the finder
+  // needs white round a line. Then the picture itself is the line.
+  if (whole) {
+    const words = await read(whole);
+    if (weight(words) > weight(found.flat())) return assemblePage([whole.box], [words], { direction });
+  }
+  return assemblePage(boxes, found, { direction });
+}
+
+/** Letters read, each counting as much as it is sure. */
+const weight = (words) => confidenceOf(words) ** 2 * words.reduce((sum, word) => sum + word.text.length, 0);
+
+/** Cut the boxes that lie over two columns, where the picture is white. */
+export function splitColumns(image, boxes) {
+  const cuts = new Map(joinedColumns(boxes).map((cut) => [cut.index, cut]));
+  return boxes.flatMap((box, i) => {
+    const cut = cuts.get(i);
+    const white = cut && whiteStrip(image, box, cut.from - box.height, cut.to + box.height);
+    if (!white || white.to - white.from < MIN_WHITE * box.height) return [box];
+    return [partOf(box, 0, white.from), partOf(box, white.to, box.width)];
+  });
 }
 
 /**
@@ -117,19 +220,6 @@ export function assemblePage(boxes, found, { direction = 'rtl' } = {}) {
 export function confidenceOf(words) {
   const letters = words.reduce((sum, w) => sum + w.text.length, 0);
   return letters ? words.reduce((sum, w) => sum + w.confidence * w.text.length, 0) / letters : 0;
-}
-
-/** The upright box round the part of a tilted one between two distances from its left end. */
-function partOf(box, from, to) {
-  const start = Math.max(0, Math.min(box.width - 1, from));
-  const end = Math.max(start + 1, Math.min(box.width, to));
-  const shift = (start + end) / 2 - box.width / 2;
-  return round(outerBox({
-    ...box,
-    cx: box.cx + shift * Math.cos(box.angle),
-    cy: box.cy + shift * Math.sin(box.angle),
-    width: end - start,
-  }));
 }
 
 function around(boxes) {

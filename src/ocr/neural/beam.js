@@ -1,0 +1,102 @@
+/**
+ * The most likely letters along a line, by the picture and by spelling.
+ *
+ * `lettersSeen` in decode.js takes the best letter at every step. This keeps
+ * several readings of the line so far side by side, adds up all the ways each
+ * can come about (prefix beam search for CTC), and lets a spelling model have
+ * a say whenever a letter is added.
+ */
+
+/** Readings kept side by side. */
+const WIDTH = 12;
+
+/** A letter less likely than this at a step is not considered there. */
+const MIN_CHANCE = 1e-3;
+
+/** Weight of spelling against the picture. */
+const SPELLING = 0.5;
+
+/** What every letter earns: spelling makes each one cost something, and without
+ * this the search would leave out letters it can hardly see. */
+const LETTER = 2;
+
+/**
+ * @param {Float32Array} scores  probabilities, step after step
+ * @param {number} steps
+ * @param {string[]} classes  character of each class; class 0 is "nothing new"
+ * @param {ReturnType<typeof import('./spelling').createSpelling>} spelling
+ * @returns {import('./decode').SeenLetter[]}  left to right
+ */
+export function likeliestLetters(scores, steps, classes, spelling, { width = WIDTH, weight = SPELLING, bonus = LETTER, minChance = MIN_CHANCE } = {}) {
+  const count = scores.length / steps;
+  // A reading is the chain of its letters. `blank` and `letter` are the chances
+  // of all ways to it that end in "nothing new" and in its last letter.
+  const root = { parent: null, type: 0, state: spelling.start, extra: 0, next: new Map(), from: 0, to: 0, peak: 0, blank: 1, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
+  let beam = [root];
+
+  for (let step = 0; step < steps; step++) {
+    const offset = step * count;
+    const nothing = scores[offset];
+    const seen = [];
+    for (let c = 1; c < count; c++) if (scores[offset + c] > minChance) seen.push(c);
+
+    const reached = [];
+    const reach = (node) => {
+      if (node.step !== step) {
+        node.step = step;
+        node.newBlank = 0;
+        node.newLetter = 0;
+        reached.push(node);
+      }
+      return node;
+    };
+    for (const node of beam) {
+      const all = node.blank + node.letter;
+      reach(node).newBlank += nothing * all;
+      for (const c of seen) {
+        const chance = scores[offset + c];
+        if (c === node.type) {
+          node.newLetter += chance * node.letter;
+          if (chance > node.peak) node.peak = chance;
+          if (chance > 0.5 * node.peak) node.to = step;
+          if (!node.blank) continue;
+        }
+        let child = node.next.get(c);
+        if (!child) {
+          const { cost, state } = spelling.after(node.state, classes[c]);
+          child = { parent: node, type: c, state, extra: node.extra + (cost === null ? 0 : bonus - weight * cost), next: new Map(), from: step, to: step, peak: 0, blank: 0, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
+          node.next.set(c, child);
+        }
+        if (chance > child.peak) {
+          child.peak = chance;
+          child.to = step;
+          if (chance > 0.5 && child.from < step && !child.letter) child.from = step;
+        }
+        reach(child).newLetter += chance * (c === node.type ? node.blank : all);
+      }
+    }
+    let best = 0;
+    for (const node of reached) {
+      node.blank = node.newBlank;
+      node.letter = node.newLetter;
+      const sum = node.blank + node.letter;
+      if (sum > best) best = sum;
+      node.rank = Math.log(sum) + node.extra;
+    }
+    beam = reached.filter((node) => node.rank > -Infinity).sort((a, b) => b.rank - a.rank).slice(0, width);
+    // Keep the numbers in range: only their proportions matter.
+    if (best < 1e-30) for (const node of beam) { node.blank *= 1e30; node.letter *= 1e30; }
+  }
+
+  // The end of the line ends the last word.
+  let winner = root;
+  let high = -Infinity;
+  for (const node of beam) {
+    const { cost } = spelling.after(node.state, ' ');
+    const rank = node.rank + (cost === null ? 0 : bonus - weight * cost);
+    if (rank > high) { high = rank; winner = node; }
+  }
+  const letters = [];
+  for (let node = winner; node.parent; node = node.parent) letters.push({ text: classes[node.type], confidence: node.peak, from: node.from, to: node.to });
+  return letters.reverse();
+}

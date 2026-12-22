@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { assemblePage, confidenceOf, createReader, cutLine, cutPage, readLines, splitColumns } from '../reader';
+import { joinedColumns } from '../order';
+import { whiteStrip } from '../crop';
+
+const box = (x0, x1, cy, height = 20) => ({ cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, score: 0.9 });
+const word = (text, x0, x1, confidence = 0.9) => ({ text, confidence, bbox: { x0, x1, y0: 0, y1: 10 } });
+
+/** A white page with "text": black strokes every six pixels inside the given parts. */
+function page(width, height, parts) {
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (const { x0, x1, cy, tall = 14 } of parts) {
+    for (let y = cy - tall / 2; y < cy + tall / 2; y++) {
+      for (let x = x0; x < x1; x++) if (x % 6 < 3) data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);
+    }
+  }
+  return { data, width, height };
+}
+
+/** Two columns of four rows; the first row is one box over both. */
+const rows = [40, 70, 100, 130];
+const joined = [box(20, 780, 40), ...rows.slice(1).flatMap((y) => [box(20, 385, y), box(415, 780, y)])];
+
+describe('two columns taken for one line', () => {
+  const twoColumns = page(800, 170, rows.flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 415, x1: 780, cy }]));
+
+  it('are cut where the other rows have their gap', () => {
+    const found = joinedColumns(joined);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ index: 0, from: 365, to: 395 });
+    const boxes = splitColumns(twoColumns, joined);
+    expect(boxes).toHaveLength(8);
+    expect(boxes[0].cx + boxes[0].width / 2).toBeCloseTo(385, -1);
+    expect(boxes[1].cx - boxes[1].width / 2).toBeCloseTo(415, -1);
+  });
+
+  it('stay whole when there is ink in the gap: a headline', () => {
+    const headline = page(800, 170, [{ x0: 20, x1: 780, cy: 40 }, ...rows.slice(1).flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 415, x1: 780, cy }])]);
+    expect(splitColumns(headline, joined)).toHaveLength(7);
+  });
+
+  it('stay whole when only a space between two words is there', () => {
+    const caption = page(800, 170, [{ x0: 20, x1: 396, cy: 40 }, { x0: 404, x1: 780, cy: 40 }, ...rows.slice(1).flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 415, x1: 780, cy }])]);
+    expect(splitColumns(caption, joined)).toHaveLength(7);
+  });
+
+  it('are not looked for on a page with one column', () => {
+    expect(joinedColumns(rows.map((y) => box(20, 780, y)))).toEqual([]);
+  });
+});
+
+describe('whiteStrip', () => {
+  it('finds the widest white part between two places', () => {
+    const image = page(400, 40, [{ x0: 10, x1: 150, cy: 20 }, { x0: 158, x1: 240, cy: 20 }, { x0: 290, x1: 390, cy: 20 }]);
+    const strip = whiteStrip(image, box(10, 390, 20), 100, 330);
+    expect(strip.from).toBeCloseTo(230, -1);
+    expect(strip.to).toBeCloseTo(280, -1);
+  });
+
+  it('says so when there is none', () => {
+    const image = page(400, 40, [{ x0: 10, x1: 390, cy: 20 }]);
+    const strip = whiteStrip(image, box(10, 390, 20), 100, 300);
+    expect(strip === null || strip.to - strip.from < 8).toBe(true);
+  });
+});
+
+describe('assemblePage', () => {
+  it('puts lines in order, with paragraphs, boxes and confidence', () => {
+    const boxes = [box(20, 380, 130), box(20, 380, 40), box(20, 380, 70), box(20, 380, 200)];
+    const found = [[word('تۆت', 300, 380)], [word('بىر', 340, 380), word('ئىككى', 250, 330)], [word('ئۈچ', 330, 380)], [word('ئاخىرى', 300, 380, 0.7)]];
+    const result = assemblePage(boxes, found);
+    expect(result.text).toBe('بىر ئىككى\nئۈچ\n\nتۆت\n\nئاخىرى');
+    expect(result.lines.map((l) => l.text)).toEqual(['بىر ئىككى', 'ئۈچ', 'تۆت', 'ئاخىرى']);
+    expect(result.lines[0].bbox).toEqual({ x0: 20, y0: 30, x1: 380, y1: 50 });
+    expect(result.lines[0].words[0].confidence).toBeCloseTo(90);
+    expect(result.confidence).toBeGreaterThan(80);
+  });
+
+  it('leaves out what is hardly text, and finds nothing on an empty page', () => {
+    const boxes = [box(20, 380, 40), box(20, 380, 70)];
+    expect(assemblePage(boxes, [[word('ياخشى', 300, 380)], [word('ۋۋۋ', 300, 380, 0.2)]]).text).toBe('ياخشى');
+    expect(assemblePage([], [])).toEqual({ text: '', confidence: 0, lines: [] });
+  });
+
+  it('joins the pieces of one row', () => {
+    const boxes = [box(20, 60, 40), box(100, 380, 41)];
+    const result = assemblePage(boxes, [[word('12', 20, 60)], [word('مۇندەرىجە', 100, 380)]]);
+    expect(result.lines).toHaveLength(1);
+    expect(result.text).toBe('مۇندەرىجە 12');
+  });
+});
+
+describe('confidenceOf', () => {
+  it('counts longer words for more', () => {
+    expect(confidenceOf([word('ab', 0, 1, 1), word('abcdef', 0, 1, 0.5)])).toBeCloseTo(0.625);
+    expect(confidenceOf([])).toBe(0);
+  });
+});
+
+describe('createReader', () => {
+  /** A runtime whose finder marks one line and whose reader always answers the same. */
+  function fakeRuntime(answer) {
+    class Tensor {
+      constructor(type, data, dims) { Object.assign(this, { type, data, dims }); }
+    }
+    const session = (run) => ({ inputNames: ['in'], outputNames: ['out'], run: async (feeds) => ({ out: run(feeds.in) }), release: async () => {} });
+    const finder = session(({ dims: [, , height, width] }) => {
+      const data = new Float32Array(width * height);
+      for (let y = 30; y < 38; y++) data.fill(0.9, y * width + 40, y * width + 280);
+      return { data, dims: [1, 1, height, width] };
+    });
+    const lines = session(({ dims: [, , , width] }) => {
+      const steps = width / 8;
+      const data = new Float32Array(steps * 4);
+      for (let t = 0; t < steps; t++) data[t * 4 + (answer[t] ?? 0)] = 0.9;
+      return { data, dims: [1, steps, 4] };
+    });
+    return { Tensor, InferenceSession: { create: async (model) => (model === 'finder' ? finder : lines) } };
+  }
+
+  it('finds a line, reads it from the right and says where each word stands', async () => {
+    // From the left: "ب", a space, "ا"; the page reads "ا ب".
+    const ort = fakeRuntime([0, 1, 0, 3, 0, 2]);
+    const reader = createReader({ ort, finder: 'finder', lines: 'lines', classes: ['', 'ب', 'ا', ' '] });
+    const image = page(320, 64, [{ x0: 40, x1: 280, cy: 34, tall: 8 }]);
+    const boxes = await reader.find(image);
+    expect(boxes).toHaveLength(1);
+    const words = await reader.read(cutLine(image, boxes[0]));
+    expect(words.map((w) => w.text)).toEqual(['ا', 'ب']);
+    expect(words[0].bbox.x0).toBeGreaterThan(words[1].bbox.x0);
+    expect(assemblePage(boxes, [words]).text).toBe('ا ب');
+    await reader.release();
+  });
+
+  it('reads the picture itself as one line when the finder sees nothing', async () => {
+    const reader = createReader({ ort: fakeRuntime([0, 1, 1, 2]), finder: 'finder', lines: 'lines', classes: ['', 'ب', 'ا', ' '] });
+    const result = await readLines(cutPage(page(200, 50, [{ x0: 10, x1: 190, cy: 25 }]), []), reader.read);
+    expect(result.text).toBe('اب');
+    expect(result.lines[0].bbox).toEqual({ x0: 0, y0: 0, x1: 200, y1: 50 });
+  });
+});
+
+describe('readLines', () => {
+  const image = page(400, 200, [{ x0: 20, x1: 380, cy: 40 }, { x0: 200, x1: 380, cy: 70 }]);
+  const boxes = [box(200, 380, 70), box(20, 380, 40)];
+
+  it('hands out the longest lines first and reports how far it is', async () => {
+    const widths = [];
+    const shares = [];
+    const result = await readLines(cutPage(image, boxes), async (cut) => {
+      widths.push(cut.width);
+      return [word(cut.box.cy < 50 ? 'بىر' : 'ئىككى', 300, 380)];
+    }, { onProgress: (share) => shares.push(share) });
+    expect(result.text).toBe('بىر\nئىككى');
+    expect(widths).toEqual([...widths].sort((a, b) => b - a));
+    expect(shares.at(-1)).toBeCloseTo(1);
+  });
+
+  it('keeps the lines when the picture as a whole reads worse', async () => {
+    const wide = page(400, 60, [{ x0: 40, x1: 360, cy: 30 }]);
+    const cut = cutPage(wide, [box(40, 360, 30)]);
+    expect(cut.whole).not.toBeNull();
+    const read = async (line) => [word(line === cut.whole ? 'ۋۋۋۋۋ' : 'سالام', 40, 360, line === cut.whole ? 0.5 : 0.95)];
+    expect((await readLines(cut, read)).text).toBe('سالام');
+  });
+
+  it('does not try the whole picture for a page of several lines', () => {
+    expect(cutPage(image, boxes).whole).toBeNull();
+  });
+
+  it('fails when a line cannot be read, so that the caller can use another way', async () => {
+    await expect(readLines(cutPage(image, boxes), async () => { throw new Error('out of memory'); })).rejects.toThrow('out of memory');
+  });
+});

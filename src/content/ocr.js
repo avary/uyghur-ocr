@@ -116,6 +116,7 @@ export const ui = {
   showOriginal: { ug: 'ئەسلىنى كۆرسىتىش', en: 'Show original' },
   engineSees: { ug: 'تونۇش قورالى كۆرىدىغىنى', en: 'What the OCR engine sees' },
   enhancedAs: { ug: 'تازىلاش ئۇسۇلى:', en: 'Enhanced as' },
+  readBy: { ug: 'ئوقۇغان قورال:', en: 'Read by' },
   straightenedBy: { ug: 'تۈزلەندى', en: 'straightened' },
   stepsApplied: { ug: '{n} قەدەم ئىشلىتىلدى', en: '{n} steps applied' },
   rendering: { ug: '{n}-بەت كۆرسىتىلىۋاتىدۇ…', en: 'Rendering page {n}…' },
@@ -176,6 +177,8 @@ export const presetNames = {
   screenshot: { ug: 'ئېكران', en: 'Screen' },
   handwriting: { ug: 'قول يازمىسى', en: 'Handwriting' },
   none: { ug: 'تاقاق', en: 'Off' },
+  // Not a setting: the page was read by the line reader (ocr/neural).
+  lines: { ug: 'ئۇيغۇرچە قۇر ئوقۇغۇچ', en: 'the Uyghur line reader' },
 };
 export const presetHints = {
   auto: { ug: 'رەسىمنى تەكشۈرۈپ ئۆزى تاللايدۇ', en: 'Inspect the image and choose' },
