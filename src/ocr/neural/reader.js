@@ -49,7 +49,8 @@ const MIN_CONFIDENCE = 0.4;
 /**
  * ... on a page. A word by itself, on a sign or a cover, is often read rightly and
  * with more doubt than that. Where there is no other, it is better than nothing if
- * it is as sure and as long (letters) as this.
+ * it is as sure and as long (letters) as this. So it is in a cell with printed
+ * borders: there is text in it, and a gap in the table would be worse.
  */
 const MIN_ALONE = 0.2;
 const WORD = 3;
@@ -317,7 +318,7 @@ function cutAtSides(image, box, sides) {
 export function assemblePage(boxes, found, layout) {
   // Order only what turned out to be text: a pattern the finder took for a
   // line must not open a gutter or a paragraph.
-  const kept = textAmong(found.map((words) => words ?? []));
+  const kept = textAmong(boxes, found.map((words) => words ?? []));
   const { rows, columns, cells } = readingOrder(kept.map((i) => withoutLeaders(boxes[i], found[i])), layout);
   const lines = rows.map((row) => {
     const items = row.items.map((k) => kept[k]);
@@ -339,12 +340,13 @@ export function assemblePage(boxes, found, layout) {
 }
 
 /** Which of the lines read are text. */
-function textAmong(found) {
-  const letters = (words) => (words.map((word) => word.text).join('').match(/\p{L}/gu) ?? []).length;
+function textAmong(boxes, found) {
+  const isWord = (i) => (found[i].map((word) => word.text).join('').match(/\p{L}/gu) ?? []).length >= WORD;
+  const isCell = (i) => boxes[i].borders?.length > 0 || boxes[i].room?.some(Number.isFinite);
   const all = found.map((_, i) => i).filter((i) => found[i].length);
-  const sure = all.filter((i) => confidenceOf(found[i]) >= MIN_CONFIDENCE);
-  const kept = sure.some((i) => letters(found[i]) >= WORD) ? sure
-    : all.filter((i) => sure.includes(i) || (letters(found[i]) >= WORD && confidenceOf(found[i]) >= MIN_ALONE));
+  const isSure = (i) => confidenceOf(found[i]) >= MIN_CONFIDENCE;
+  const isAlone = !all.some((i) => isSure(i) && isWord(i));
+  const kept = all.filter((i) => isSure(i) || ((isAlone || isCell(i)) && isWord(i) && confidenceOf(found[i]) >= MIN_ALONE));
   // Brackets and dots, and nothing else: a pattern.
   return kept.some((i) => found[i].some((word) => /[\p{L}\p{N}]/u.test(word.text))) ? kept : [];
 }

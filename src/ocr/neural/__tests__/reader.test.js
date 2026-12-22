@@ -169,6 +169,16 @@ describe('assemblePage', () => {
     expect(assemblePage(boxes, [[word('نۆۋەتچى', 100, 380, 0.15)], [word('يا', 200, 220, 0.35)]]).text).toBe('');
   });
 
+  it('shows such a word in a cell with printed borders, too', () => {
+    const found = [[word('ئادەم', 300, 380)], [word('نوپۇسى', 100, 180, 0.3)]];
+    const [name, cell] = [box(290, 390, 40), box(90, 190, 40)];
+    expect(assemblePage([name, cell], found).text).toBe('ئادەم');
+    expect(assemblePage([name, { ...cell, borders: [-14, 15] }], found).text).toBe('ئادەم نوپۇسى');
+    expect(assemblePage([name, { ...cell, room: [Infinity, 4] }], found).text).toBe('ئادەم نوپۇسى');
+    // Two letters are no word.
+    expect(assemblePage([name, { ...cell, borders: [-14, 15] }], [found[0], [word('نو', 100, 180, 0.3)]]).text).toBe('ئادەم');
+  });
+
   it('takes brackets and dots by themselves for a pattern', () => {
     const boxes = [box(20, 380, 40)];
     expect(assemblePage(boxes, [[word(')', 100, 120), word('%%', 150, 180)]])).toEqual({ text: '', confidence: 0, lines: [], columns: 0 });
