@@ -57,6 +57,10 @@ Words read wrongly, on the same pictures for every tool ([all results, and how t
 
 Measured on 22 December 2026, on pictures no tool had read before. Our reader has learned from some of them since, and gets fewer words wrong on those now. A word with one wrong letter is a wrong word; over 100% means that a tool wrote more words than there are. On the newspaper the tools with Tesseract read most of the words, but across the columns.
 
+One photo of a book, four tools. Words read wrongly or left out are red:
+
+![The same photo of a book page four times. Words read wrongly or left out are marked red: 2 of 166 with this project, 37 with Pütük OCR, 69 with UKIJ OCR, 63 with Tesseract's own model.](docs/images/one-photo-four-tools.jpg)
+
 The fonts are ones our reader never learned from, and so are the sentences. But except for the signs these pages were made and damaged on a computer: treat the numbers as a comparison, not as a promise for your book. Real scanned pages are still to be measured, and [you can help with one](CONTRIBUTING.md).
 
 Two readers are at work, each built on somebody's gift:

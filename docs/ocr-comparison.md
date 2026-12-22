@@ -66,6 +66,13 @@ the words wrong. Pütük goes from 18.3% to 24.9%, UKIJ's model from 6.4% to 27.
 read 7 of the 24 pages all but perfectly; on others it takes the end of a bent line for a
 line of its own, and the lines get mixed up.
 
+One of these photos, with the words that were read wrongly or left out in red. We took the
+one where the other tools came closest to their averages:
+
+![The same photo of a book page four times. Words read wrongly or left out are marked red: 2 of 166 with this project, 37 with Pütük OCR, 69 with UKIJ OCR, 63 with Tesseract's own model.](images/one-photo-four-tools.jpg)
+
+<sub>The text on the page is from the [Uyghur Dependency Treebank](https://github.com/UniversalDependencies/UD_Uyghur-UDT), CC BY-SA 4.0.</sub>
+
 ## What we learned from it
 
 Then we looked at what our reader had got wrong. Most of it was the typeface: in ALKATIP
