@@ -55,6 +55,44 @@ describe('analyze', () => {
   });
 });
 
+describe('letter height', () => {
+  /** Lines of Uyghur-like type: a thin band at the baseline, with letters rising from it. */
+  function type(size, { broken = false } = {}) {
+    const page = makeFlat(size * 30, size * 14, 255);
+    const dot = (x, y) => {
+      const i = (y * page.width + x) * 4;
+      page.data[i] = 20; page.data[i + 1] = 20; page.data[i + 2] = 20;
+    };
+    for (let line = 1; line < 7; line++) {
+      const base = Math.round(line * size * 1.9);
+      for (let x = size; x < size * 29; x++) {
+        const inWord = x % (size * 3);
+        if (inWord > size * 2.4) continue; // space between words
+        for (let y = base - Math.ceil(size / 10); y <= base; y++) dot(x, y);
+        if (inWord % size > size / 8) continue; // a letter's upright
+        for (let y = base - Math.round(size * 0.7) + 1; y <= base; y++) if (!broken || (x + y) % 9) dot(x, y);
+      }
+    }
+    return page;
+  }
+
+  it('measures the letters, not the dense band at the baseline', () => {
+    // Measured on rows of ink, 32 px type came out 3–9 px tall.
+    for (const size of [16, 24, 32, 48]) {
+      const { textHeight } = analyze(type(size));
+      expect(textHeight).toBeGreaterThanOrEqual(size * 0.6);
+      expect(textHeight).toBeLessThanOrEqual(size * 0.85);
+    }
+  });
+
+  it('enlarges small type only: enlarging ordinary type triples the errors', () => {
+    const enlarged = (size) => runPipeline(type(size), { preset: 'document' }).steps.some((s) => s.startsWith('upscale'));
+    expect(enlarged(12)).toBe(true);
+    expect(enlarged(24)).toBe(false);
+    expect(enlarged(32)).toBe(false);
+  });
+});
+
 describe('resolvePreset', () => {
   it('routes a clean high-contrast page to the screenshot preset', () => {
     expect(resolvePreset(analyze(makeTextPage({ width: 320, height: 260 })))).toBe('screenshot');
@@ -128,10 +166,52 @@ describe('runPipeline', () => {
     expect(image.height).toBe(200);
   });
 
-  it('produces a binary image for document material', () => {
-    const { image } = runPipeline(makeTextPage({ width: 300, height: 240 }), { preset: 'document' });
+  it('produces a black-and-white image when asked to', () => {
+    const { image } = runPipeline(makeTextPage({ width: 300, height: 240 }), { preset: 'document', binarize: true });
     const values = new Set(toGrayArray(image));
     expect([...values].every((v) => v === 0 || v === 255)).toBe(true);
+  });
+
+  it('keeps the grey edges of letters on scans and photos', () => {
+    // Black and white made five times as many wrong words on faded pages.
+    for (const preset of ['document', 'photo']) {
+      const { steps } = runPipeline(makeTextPage({ width: 300, height: 240, ink: 150, paper: 220 }), { preset });
+      expect(steps.some((s) => s.startsWith('binarize'))).toBe(false);
+    }
+  });
+
+  it('removes a shadow: ink black and paper white on both sides of it', () => {
+    const page = makeTextPage({ width: 400, height: 300, margin: 30 });
+    for (let y = 0; y < 300; y++) {
+      for (let x = 0; x < 200; x++) {
+        for (let c = 0; c < 3; c++) page.data[(y * 400 + x) * 4 + c] *= 0.45;
+      }
+    }
+    const { image, steps } = runPipeline(page, { preset: 'auto', upscale: false, deskew: false });
+    expect(steps.some((s) => s.startsWith('even out the light'))).toBe(true);
+    const pad = (image.width - 400) / 2;
+    const at = (x, y) => image.data[((y + pad) * image.width + x + pad) * 4];
+    for (const x of [60, 190, 210, 340]) {
+      expect(at(x, 34)).toBeLessThan(60); // in the first bar
+      expect(at(x, 43)).toBeGreaterThan(230); // between bars
+    }
+  });
+
+  it('does not take a page half in shadow for light-on-dark', () => {
+    const lit = addGradient(makeTextPage({ width: 320, height: 260 }), 0.8);
+    expect(runPipeline(lit).steps.some((s) => s.startsWith('invert'))).toBe(false);
+  });
+
+  it('thresholds a page with a dark panel of pale text, region by region', () => {
+    const page = makeTextPage({ width: 600, height: 600, lineHeight: 3, gap: 14, paper: 245 });
+    for (let y = 0; y < 300; y++) {
+      for (let x = 0; x < 600; x++) {
+        const p = (y * 600 + x) * 4;
+        const v = page.data[p] < 128 ? 240 : 90;
+        page.data[p] = v; page.data[p + 1] = v; page.data[p + 2] = v;
+      }
+    }
+    expect(runPipeline(page).steps.some((s) => s.startsWith('binarize'))).toBe(true);
   });
 
   it('does not binarise screenshots', () => {

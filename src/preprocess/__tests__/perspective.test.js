@@ -99,6 +99,32 @@ describe('findPage', () => {
     expect(findPage(photo({ quad: panel, table: 30 }))).toBeNull();
   });
 
+  /** A close-up: the page fills the whole photo, thin lines of text, part of it in shadow. */
+  function closeUp(light, gap = () => false) {
+    const img = createRaster(600, 800);
+    for (let y = 0; y < 800; y++) {
+      for (let x = 0; x < 600; x++) {
+        const inText = x > 30 && x < 570 && y > 30 && y < 770 && y % 16 < 3 && !gap(x, y);
+        const v = (inText ? 60 : 235) * light(x, y);
+        const i = (y * 600 + x) * 4;
+        img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v;
+      }
+    }
+    return img;
+  }
+
+  it('does not mistake a soft shadow for the edge of the page (which cut the text off)', () => {
+    // It falls between two columns, so that no text runs through its edge.
+    const across = (x, y) => x - 330 - (y - 400) * 0.12;
+    const img = closeUp((x, y) => 1 - 0.55 / (1 + Math.exp(-across(x, y) / 35)), (x, y) => Math.abs(across(x, y)) < 60);
+    expect(findPage(img, { explain: true }).reason).toBe('soft edge: a shadow, not a page');
+  });
+
+  it('does not mistake a hard shadow for the edge of the page', () => {
+    const img = closeUp((x, y) => (x > 330 + (y - 400) * 0.12 ? 0.45 : 1));
+    expect(findPage(img, { explain: true }).reason).toBe('text up to the edge: a shadow, not a page');
+  });
+
   it('ignores a page too small to trust', () => {
     const small = [[250, 330], [350, 340], [345, 470], [255, 460]];
     expect(findPage(photo({ quad: small }))).toBeNull();

@@ -4,13 +4,14 @@
  *
  *   npm run bench                         # 10 synthetic pages, clean + degraded
  *   npm run bench -- --pages 30 --lexicon wiki
+ *   npm run bench -- --conditions shadow,faded,table   # poor photos and scans
  *   npm run bench -- --gt-dir path/to/export   # real line images from the app's
  *                                              # "ground truth" ZIP export
  *
  * Synthetic mode renders held-out Wikipedia sentences (bench/corpus/, never
  * counted into the lexicon) with the app's bundled Uyghur font in Chromium,
- * optionally degrades them (blur, slight rotation, JPEG), and runs the same
- * Tesseract `uig` LSTM model the app uses.
+ * optionally degrades them, cleans each page as the app does (src/preprocess/;
+ * --no-prepare to skip), and reads it with the model the app uses.
  *
  * Reports CER/WER of the raw OCR text, and how well the correction engine does
  * on it: how many wrong words it flags (recall), how many of its flags are real
@@ -32,6 +33,7 @@ import { createWorker, PSM } from 'tesseract.js';
 import { analyze, loadLexicon, resetLexicon, getLexicon } from '../src/correction';
 import { parseLexiconTsv } from '@uyghurcommunity/spell';
 import { MODEL_FOLDER, modelsFor } from '../src/ocr/models';
+import { runPipeline } from '../src/preprocess/pipeline';
 import { attachPunctuation, fixUyghurComma } from '../src/ocr/engine';
 import { recoverMissedLines } from '../src/ocr/recovery';
 import { cer, wer, scoreSuggestions, sumStats } from './metrics';
@@ -50,11 +52,19 @@ const LEXICONS = opt('lexicon', 'seed,wiki').split(',');
 const GT_DIR = opt('gt-dir', null);
 // Re-read skipped lines (src/ocr/recovery.js), as the app does. --no-recover to disable.
 const RECOVER = !args.includes('--no-recover') && !GT_DIR;
+// Clean the page first, as the app does. Real line images from the app are already clean.
+const PREPARE = !args.includes('--no-prepare') && !GT_DIR;
 const FONT = opt('font', join(ROOT, 'public/fonts/ALKATIP Gezit.ttf'));
 
 const CONDITION_STYLE = {
   clean: { css: '', jpeg: null },
   degraded: { css: 'filter: blur(0.7px) contrast(0.85); transform: rotate(0.6deg);', jpeg: 55 },
+  // A page half in shadow, text and all.
+  shadow: { css: 'position: relative;', after: 'background: linear-gradient(105deg, transparent 35%, rgba(0,0,0,.6) 60%);', jpeg: 70 },
+  // Pale ink on grey paper.
+  faded: { css: 'background: #d2d2d2; color: #979797;', jpeg: 70 },
+  // Photographed at an angle, on a dark table.
+  table: { css: 'transform: perspective(2400px) rotateY(9deg) rotate(2deg);', frame: true, jpeg: 70 },
 };
 
 /** Build the samples: {id, condition, image (Buffer), reference}. */
@@ -78,18 +88,41 @@ async function syntheticSamples() {
           body { margin: 0; background: #fff; }
           #page { width: 1200px; padding: 60px; background: #fff; color: #111;
                   font: 30px/1.8 Bench; direction: rtl; ${style.css} }
+          #page::after { content: ''; position: absolute; inset: 0; ${style.after ?? 'display: none;'} }
+          #frame { ${style.frame ? 'display: inline-block; padding: 110px; background: #4a4038;' : ''} }
           p { margin: 0 0 6px; }
         </style>
-        <div id="page">${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}</div>`);
+        <div id="frame"><div id="page">${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}</div></div>`);
       await page.evaluate(() => document.fonts.ready);
-      const image = await page.locator('#page').screenshot(
+      const image = await page.locator(style.frame ? '#frame' : '#page').screenshot(
         style.jpeg ? { type: 'jpeg', quality: style.jpeg } : { type: 'png' },
       );
-      samples.push({ id: `p${p + 1}`, condition, image, reference: lines.join('\n') });
+      samples.push({ id: `p${p + 1}`, condition, image: PREPARE ? await prepare(page, image) : image, reference: lines.join('\n') });
     }
   }
   await browser.close();
   return samples;
+}
+
+/** Clean a page as the app does. The browser decodes it; the result is a PGM image. */
+async function prepare(page, image) {
+  const { width, height, gray } = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes]));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    let text = '';
+    for (let i = 0; i < data.length; i += 4) text += String.fromCharCode(Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]));
+    return { width: bitmap.width, height: bitmap.height, gray: btoa(text) };
+  }, image.toString('base64'));
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  Buffer.from(gray, 'base64').forEach((v, i) => { data[i * 4] = v; data[i * 4 + 1] = v; data[i * 4 + 2] = v; });
+  const { image: out } = runPipeline({ width, height, data }, { preset: 'auto' });
+  const pixels = Buffer.alloc(out.width * out.height);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = out.data[i * 4];
+  return Buffer.concat([Buffer.from(`P5\n${out.width} ${out.height}\n255\n`), pixels]);
 }
 
 /** Real samples from a tesstrain-style directory: name.png + name.gt.txt. */

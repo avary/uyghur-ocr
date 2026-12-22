@@ -93,6 +93,153 @@ export function binarizeGlobal(img, threshold = otsuThreshold(img)) {
   return rasterFromGray(img.width, img.height, out);
 }
 
+/** The paper is estimated on a copy whose shorter edge is about this many pixels. */
+const PAPER_GRID = 320;
+/** Half the window, on that copy: wider than the thickest letters. */
+const PAPER_REACH = 14;
+/** Where full white starts, as a share of the way from the paper to the ink. */
+const WHITE_POINT = 0.2;
+/** Paper darker than this share of the brightest is not brightened fully (a table, a black edge). */
+const PAPER_FLOOR = 0.3;
+
+/**
+ * Even out the light: divide the page by the brightness of its own paper, so
+ * shadows and yellowed areas come out white and only the ink stays dark. For
+ * dark ink on lighter paper only; see `paleTextShare`.
+ *
+ * The paper is the page with everything thin and dark removed: the brightest
+ * value in a window, then the darkest of those (a morphological closing). The
+ * second step puts a shadow's edge back where it was, so no dark rim is left
+ * along it.
+ *
+ * Grey edges are kept: the recognition model reads them better than the hard
+ * black and white of a threshold.
+ *
+ * @param {import('./raster').Raster} img
+ */
+export function flattenBackground(img) {
+  const { width, height } = img;
+  const gray = toGrayArray(img);
+  const k = Math.max(1, Math.round(Math.min(width, height) / PAPER_GRID));
+  const w = Math.max(1, Math.ceil(width / k));
+  const h = Math.max(1, Math.ceil(height / k));
+
+  // Shrink by averaging k×k blocks, so single noisy pixels do not count.
+  const small = new Float32Array(w * h);
+  const count = new Uint32Array(w * h);
+  for (let y = 0; y < height; y++) {
+    const row = Math.floor(y / k) * w;
+    for (let x = 0; x < width; x++) {
+      const i = row + Math.floor(x / k);
+      small[i] += gray[y * width + x];
+      count[i] += 1;
+    }
+  }
+  for (let i = 0; i < small.length; i++) small[i] /= count[i];
+
+  const brighter = slide(small, w, h, PAPER_REACH, 'max');
+  const paper = slide(slide(brighter, w, h, PAPER_REACH, 'min'), w, h, 1, 'mean');
+
+  let brightest = 0;
+  for (const v of paper) if (v > brightest) brightest = v;
+  const floor = Math.max(1, brightest * PAPER_FLOOR);
+
+  const out = new Uint8ClampedArray(gray.length);
+  for (let y = 0; y < height; y++) {
+    const sy = Math.min(h - 1, Math.max(0, (y + 0.5) / k - 0.5));
+    const y0 = Math.floor(sy);
+    const y1 = Math.min(h - 1, y0 + 1);
+    const wy = sy - y0;
+    for (let x = 0; x < width; x++) {
+      const sx = Math.min(w - 1, Math.max(0, (x + 0.5) / k - 0.5));
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(w - 1, x0 + 1);
+      const wx = sx - x0;
+      const top = paper[y0 * w + x0] * (1 - wx) + paper[y0 * w + x1] * wx;
+      const bottom = paper[y1 * w + x0] * (1 - wx) + paper[y1 * w + x1] * wx;
+      const level = Math.max(floor, top * (1 - wy) + bottom * wy);
+      out[y * width + x] = 255 * (gray[y * width + x] / level);
+    }
+  }
+  return rasterFromGray(width, height, out);
+}
+
+/**
+ * Full contrast for a page in even light: typical ink becomes black, the paper
+ * and its grain white, and the grey edges of the letters keep their place in
+ * between.
+ *
+ * @param {import('./raster').Raster} img
+ */
+export function stretchContrast(img) {
+  const gray = toGrayArray(img);
+  const threshold = otsuThreshold(img);
+  let inkSum = 0;
+  let inkCount = 0;
+  let paperSum = 0;
+  for (const v of gray) {
+    if (v <= threshold) { inkSum += v; inkCount++; } else paperSum += v;
+  }
+  const paperCount = gray.length - inkCount;
+  if (!inkCount || !paperCount) return rasterFromGray(img.width, img.height, gray);
+  const black = inkSum / inkCount;
+  const paper = paperSum / paperCount;
+  const white = paper - WHITE_POINT * (paper - black);
+  const out = new Uint8ClampedArray(gray.length);
+  for (let i = 0; i < gray.length; i++) out[i] = ((gray[i] - black) / (white - black)) * 255;
+  return rasterFromGray(img.width, img.height, out);
+}
+
+/** Ground lighter than this is paper, whatever lies on it. */
+const PALE_TEXT_GROUND = 170;
+
+/**
+ * Share of a page in even light, 0..1, that holds pale text on a darker ground
+ * (a coloured panel, a cover).
+ *
+ * @param {import('./raster').Raster} img
+ */
+export function paleTextShare(img) {
+  const { width, height } = img;
+  const gray = toGrayArray(img);
+  const { tiles, cols, size } = lightTextTiles(gray, width, height, Math.max(24, Math.min(width, height) / 30));
+  let pale = 0;
+  for (let i = 0; i < tiles.length; i++) {
+    if (!tiles[i]) continue;
+    const x0 = (i % cols) * size;
+    const y0 = Math.floor(i / cols) * size;
+    let sum = 0;
+    let n = 0;
+    for (let y = y0; y < Math.min(height, y0 + size); y++) {
+      for (let x = x0; x < Math.min(width, x0 + size); x++) { sum += gray[y * width + x]; n++; }
+    }
+    if (sum / n < PALE_TEXT_GROUND) pale++;
+  }
+  return pale / tiles.length;
+}
+
+/** The largest, smallest or mean value within r cells, along rows, then along columns. */
+function slide(values, w, h, r, what) {
+  const line = (from, to, start, step, n) => {
+    for (let i = 0; i < n; i++) {
+      const last = Math.min(n - 1, i + r);
+      const first = Math.max(0, i - r);
+      let acc = from[start + first * step];
+      for (let j = first + 1; j <= last; j++) {
+        const v = from[start + j * step];
+        if (what === 'mean') acc += v;
+        else if (what === 'max' ? v > acc : v < acc) acc = v;
+      }
+      to[start + i * step] = what === 'mean' ? acc / (last - first + 1) : acc;
+    }
+  };
+  const rows = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) line(values, rows, y * w, 1, w);
+  for (let x = 0; x < w; x++) line(rows, out, x, w, h);
+  return out;
+}
+
 /**
  * Sauvola local adaptive thresholding, computed in O(n) via integral images.
  *

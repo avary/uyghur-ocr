@@ -41,18 +41,21 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 ## Accuracy
 
-`bench/` measures recognition and correction on synthetic pages rendered from held-out Uyghur Wikipedia sentences. These are the current results on 20 pages:
+`bench/` measures recognition and correction on synthetic pages rendered from held-out Uyghur Wikipedia sentences. Each page is cleaned and read as in the app. These are the current results on 20 pages:
 
 | Page condition | Character error rate | Word error rate | Errors caught | Correct fix in top suggestion |
 |---|---|---|---|---|
-| Clean | 0.3% | 1.3% | 100% | 50% |
-| Degraded (blur, tilt, JPEG) | 1.3% | 3.0% | 63% | 43% |
+| Clean | 0.4% | 1.3% | 93% | 43% |
+| Degraded (blur, tilt, JPEG) | 1.3% | 3.3% | 55% | 32% |
+| Half in shadow | 1.0% | 2.1% | 70% | 50% |
+| Faded ink on grey paper | 0.5% | 1.7% | 78% | 61% |
+| Photographed at an angle on a table | 1.2% | 3.0% | 70% | 46% |
 
-With Tesseract's own Uyghur model alone it was 1.6% and 2.1% of characters, 7.3% and 7.6% of words. So few words are wrong now (16 and 35) that the last two columns are rough.
+With Tesseract's own Uyghur model alone, 7.3% of the words on clean pages were wrong. So few words are wrong now (14 to 38 per row) that the last two columns are rough.
 
 Uyghur is read with our own model: [gheyret's `ukij` model](https://github.com/gheyret/UyghurOCR) (MIT), trained further on more typefaces, Kufi headings and numbers. Thank you, gheyret! How it was made: [training/](training/). Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
 
-Known weak spot: pages with a few lines of very large, sharp type, where about 9 characters in 100 are still read wrongly.
+Known weak spots: old books with broken ink, where on imitation pages about half the words are still wrong, and pages with a few lines of very large, sharp type.
 
 ## Open data
 
@@ -96,7 +99,7 @@ Configuration is optional and described in [.env.example](.env.example):
 |---|---|
 | `src/pages/` | The two pages: the landing page (`/`) and the OCR tool (`/ocr`, loaded on demand so the landing page stays light) |
 | `src/content/landing.js` | All landing-page text (Uyghur and English) and each page's search title and description |
-| `src/preprocess/` | Image analysis, deskewing and binarisation, run off the main thread |
+| `src/preprocess/` | Page cleaning, run off the main thread: finding and straightening the page, removing shadows, contrast, size |
 | `src/ocr/` | Tesseract engine wrapper, layout and structure detection, skipped-line recovery |
 | `src/correction/` | The app's spell-checking setup: the engine (tokeniser, lexicon, morphology, OCR-confusion model, suggestion ranking) is the published [`@uyghurcommunity/spell`](https://github.com/UyghurCommunity/uyghur-spell) package, plus the personal dictionary and the opt-in correction recorder |
 | `src/reading/` | Format for reading: the reading copy built from the OCR text and line boxes |

@@ -20,7 +20,7 @@ import { otsuThreshold } from './ops';
  * @property {number} darkRatio      fraction of pixels below the threshold
  * @property {boolean} likelyInverted true when the image reads as light-on-dark
  * @property {number} noise          0..1 estimate of speckle
- * @property {number} textHeight     median text-line height in pixels (0 if undetected)
+ * @property {number} textHeight     typical height of the letters in pixels (0 if undetected)
  * @property {number} lineCount      number of detected text bands
  * @property {number} contrast       normalised spread of the intensity histogram
  * @property {number} illumination   0..1 unevenness of lighting across the frame
@@ -54,8 +54,6 @@ export function analyze(img) {
   // the majority, the polarity is almost certainly reversed.
   const likelyInverted = darkRatio > 0.55;
 
-  const { textHeight, lineCount } = measureTextBands(gray, width, height, threshold, likelyInverted);
-
   return {
     width,
     height,
@@ -63,8 +61,8 @@ export function analyze(img) {
     darkRatio,
     likelyInverted,
     noise: estimateNoise(gray, width, height, threshold),
-    textHeight,
-    lineCount,
+    textHeight: measureLetterHeight(gray, width, height, threshold, likelyInverted),
+    lineCount: countTextBands(gray, width, height, threshold, likelyInverted),
     contrast: (max - min) / 255,
     illumination: estimateIllumination(gray, width, height),
   };
@@ -163,14 +161,64 @@ function estimateIllumination(gray, width, height) {
   return max <= min ? 0 : (max - min) / 255;
 }
 
+/** Pieces taller than this share of the page are pictures or frames, not letters. */
+const MAX_LETTER_SHARE = 0.3;
+
 /**
- * Find horizontal text bands from the ink-per-row profile and report the median
- * band height. This drives the upscale decision: Tesseract's models expect an
- * x-height around 30px, and accuracy falls off sharply below roughly 20px.
+ * How tall the type is: three quarters of the connected pieces of ink, each
+ * counted by its width, are no taller than this. Counting by width makes words
+ * outweigh dots and specks; three quarters rather than half, because the broken
+ * ink of old print falls into small pieces. In Uyghur a piece is a run of joined
+ * letters, about 0.7 of the type size.
  *
- * @returns {{textHeight: number, lineCount: number}}
+ * Measured on pieces rather than on rows of ink, because the dense part of a
+ * line of Uyghur is a thin band at the baseline: rows made 32 px type look 5 px
+ * tall, and pages were enlarged for nothing, which more than tripled the errors.
  */
-function measureTextBands(gray, width, height, threshold, inverted) {
+function measureLetterHeight(gray, width, height, threshold, inverted) {
+  const ink = new Uint8Array(gray.length);
+  for (let i = 0; i < gray.length; i++) ink[i] = (gray[i] <= threshold) !== inverted ? 1 : 0;
+
+  const widthAt = new Float64Array(height + 1); // summed widths, by piece height
+  let total = 0;
+  const stack = [];
+  for (let start = 0; start < ink.length; start++) {
+    if (!ink[start]) continue;
+    ink[start] = 0;
+    stack.push(start);
+    let x0 = width; let x1 = 0; let y0 = height; let y1 = 0;
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % width;
+      const y = (p - x) / width;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (x > 0 && ink[p - 1]) { ink[p - 1] = 0; stack.push(p - 1); }
+      if (x < width - 1 && ink[p + 1]) { ink[p + 1] = 0; stack.push(p + 1); }
+      if (y > 0 && ink[p - width]) { ink[p - width] = 0; stack.push(p - width); }
+      if (y < height - 1 && ink[p + width]) { ink[p + width] = 0; stack.push(p + width); }
+    }
+    const h = y1 - y0 + 1;
+    if (h < 3 || h > height * MAX_LETTER_SHARE) continue;
+    widthAt[h] += x1 - x0 + 1;
+    total += x1 - x0 + 1;
+  }
+  let seen = 0;
+  for (let h = 0; h <= height; h++) {
+    seen += widthAt[h];
+    if (total && seen >= total * 0.75) return h;
+  }
+  return 0;
+}
+
+/**
+ * Count the horizontal text bands in the ink-per-row profile.
+ *
+ * @returns {number}
+ */
+function countTextBands(gray, width, height, threshold, inverted) {
   const rowInk = new Float64Array(height);
   for (let y = 0; y < height; y++) {
     let count = 0;
@@ -186,7 +234,7 @@ function measureTextBands(gray, width, height, threshold, inverted) {
   // across light and heavy typefaces.
   let peak = 0;
   for (let y = 0; y < height; y++) if (rowInk[y] > peak) peak = rowInk[y];
-  if (peak === 0) return { textHeight: 0, lineCount: 0 };
+  if (peak === 0) return 0;
 
   const cutoff = peak * 0.25;
   const bands = [];
@@ -202,9 +250,5 @@ function measureTextBands(gray, width, height, threshold, inverted) {
   if (start !== -1) bands.push(height - start);
 
   // Single-pixel bands are rules, borders or noise, not lines of type.
-  const real = bands.filter((h) => h >= 2);
-  if (real.length === 0) return { textHeight: 0, lineCount: 0 };
-
-  real.sort((a, b) => a - b);
-  return { textHeight: real[real.length >> 1], lineCount: real.length };
+  return bands.filter((h) => h >= 2).length;
 }

@@ -26,7 +26,9 @@ maintained by one person, and speed depends on time and funding.
    seen, and publish the model if it beats the current one.
 4. **Large, sharp type** (posters, title pages): the current weak spot, about 9
    characters in 100 read wrongly on synthetic pages.
-5. **Older and harder print:** old typefaces, faded paper, narrow columns.
+5. **Older print:** broken ink, print showing through, old typefaces. Shadows and
+   faded paper are handled now; on imitation old books about half the words are
+   still read wrongly ([figures](bench/README.md#poor-photos-and-old-print)).
 
 ## What funding pays for
 
