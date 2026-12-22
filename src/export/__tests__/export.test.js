@@ -86,6 +86,20 @@ describe('buildSearchablePdf', () => {
     expect(ops).toMatch(/1 0 0 1 0 80 Tm/);
   });
 
+  it('gives years, times and Latin words inside Uyghur text back as they were typed', async () => {
+    const line = '1958-يىلى 12-ئاينىڭ 5-كۈنى سائەت 9:30دا NASAنىڭ \u200e0991-2555513 نومۇرى';
+    let x = 1900;
+    const words = line.split(' ').map((text) => {
+      const box = { x0: x - 14 * text.length, x1: x, y0: 100, y1: 140 };
+      x = box.x0 - 12;
+      return { text, bbox: box };
+    });
+    const [page] = await extractText(buildSearchablePdf([{ image: { ...image, width: 2000, height: 300 }, words }]));
+    // The mark for the direction has no picture on the page, so it is not in the text layer.
+    for (const word of line.replace('\u200e', '').split(' ')) expect(page).toContain(word);
+    expect(page.replace(/\s/g, '')).toBe(line.replace(/[\s\u200e]/g, ''));
+  });
+
   it('refuses an empty document', () => {
     expect(() => buildSearchablePdf([])).toThrow();
   });

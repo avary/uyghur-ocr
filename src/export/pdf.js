@@ -19,9 +19,9 @@
  *   - No embedded glyphs. The text is invisible, so what it would look like is
  *     irrelevant; the viewer only needs the widths, which `/DW` supplies.
  *
- * Right-to-left words are written in visual order (reversed), because PDF text
- * extraction reads glyphs by position and re-applies the bidi algorithm to get
- * back to logical order.
+ * Right-to-left words are written in visual order (reversed, but for the
+ * numbers and Latin letters in them), because PDF text extraction reads glyphs
+ * by position and re-applies the bidi algorithm to get back to logical order.
  */
 
 import { ascii, concat } from './bytes';
@@ -41,6 +41,15 @@ const GLYPH_WIDTH = 500;
 
 /** Characters from a right-to-left script. */
 const RTL_CHAR = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+
+/** Marks for the direction of text. A page has no picture of them. */
+const DIRECTION_MARK = /[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g;
+
+/** What a right-to-left word is made of: Latin words and numbers, which keep their direction, and single characters. */
+const PARTS = /[0-9A-Za-z]*[A-Za-z][0-9A-Za-z]*(?:[-._@/:&+]+[0-9A-Za-z]+)*|[0-9]+(?:[.,:/][0-9]+)*|./gsu;
+
+/** A word as it stands on the page, from left to right, and the space that keeps it from the next one. */
+const onPage = (word) => (RTL_CHAR.test(word) ? ` ${word.match(PARTS).reverse().join('')}` : `${word} `);
 
 /**
  * Resolution assumed for a page image, chosen so that the page comes out at
@@ -145,7 +154,7 @@ export function textLayer(words, { scale, pageHeight }) {
   const ops = ['BT', '3 Tr'];
 
   for (const word of words) {
-    const text = (word.text ?? '').trim();
+    const text = (word.text ?? '').replace(DIRECTION_MARK, '').trim();
     if (!text) continue;
 
     const box = normalize(word.bbox);
@@ -154,8 +163,7 @@ export function textLayer(words, { scale, pageHeight }) {
     if (boxWidth <= 0 || boxHeight <= 0) continue;
 
     // A trailing space keeps words apart when the text is copied out.
-    const visual = RTL_CHAR.test(text) ? ` ${[...text].reverse().join('')}` : `${text} `;
-    const units = utf16Units(visual);
+    const units = utf16Units(onPage(text));
     const fontSize = boxHeight;
     const naturalWidth = (units.length * GLYPH_WIDTH * fontSize) / 1000;
     const horizontalScale = (boxWidth / naturalWidth) * 100;
