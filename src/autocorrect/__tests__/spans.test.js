@@ -25,6 +25,22 @@ describe('autocorrectSpans', () => {
     expect(shown(edited, autocorrect)).toEqual(['ئۇيغۇر@3', 'ناھايىتى@18']);
   });
 
+  it('keeps a mark when new text before it starts with the same letters', () => {
+    // Letter by letter, ئۇنىڭ shares ئۇ with ئۇيغۇر and splits it; word by word it does not.
+    expect(shown(`ئۇنىڭ ${corrected}`, autocorrect)).toEqual(['ئۇيغۇر@6', 'ناھايىتى@18']);
+    expect(shown(corrected.replace('ئۇيغۇر', 'ئۇ ئۇيغۇر'), autocorrect)).toEqual(['ئۇيغۇر@3', 'ناھايىتى@15']);
+  });
+
+  it('never gives the mark of a deleted word to the same word next to it', () => {
+    // The corrected ئۇيغۇر is deleted and punctuation changes around it; the
+    // second ئۇيغۇر was never corrected (Undo there would write ئۇيغۇز).
+    const ac = {
+      text: 'تىلى ئۇيغۇر، ئۇيغۇر گۈزەل',
+      changes: [{ start: 5, end: 11, original: 'ئۇيغۇز', correction: 'ئۇيغۇر', suggestions: [], kind: 'corrected' }],
+    };
+    expect(autocorrectSpans('تىلى ، ئۇيغۇر گۈزەل!', ac)).toEqual([]);
+  });
+
   it('drops a change whose word was edited', () => {
     const edited = corrected.replace('ئۇيغۇر', 'ئۇيغۇرچە');
     expect(autocorrectSpans(edited, autocorrect).map((s) => s.original)).toEqual(['ناھايىتى']);

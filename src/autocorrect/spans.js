@@ -3,21 +3,26 @@
  *
  * Changes are recorded with offsets in the corrected text (`autocorrect.text`).
  * The person edits that text afterwards, so the corrected text and the text
- * now are compared character by character: a change keeps its mark only if
- * its word is still there, untouched, and still a whole word, and it moves
- * by exactly what the edits before it added or removed. A change whose word an
- * edit touched is dropped. It is never moved to another place where the same
+ * now are compared word by word (each word is one token, and every other
+ * character is a token of its own, so spaces and punctuation still line the
+ * words up): a change keeps its mark only if its word is still
+ * there as the same whole token, and it moves by exactly what the edits before
+ * it added or removed. A change whose word an edit touched is dropped.
+ * Comparing whole words matters: letter by letter, new text that starts with
+ * the same letters as a corrected word (ئۇنىڭ before ئۇيغۇر) would split that
+ * word between two runs and lose its mark. It is never moved to another place where the same
  * word happens to stand: undoing it there would write an OCR error into text
  * that was right.
  */
-import { WORD_CHAR } from './tokenize.js';
+import { tokenize, WORD_CHAR } from './tokenize.js';
 
 /** Largest number of edits the comparison follows before it keeps only the untouched start and end. */
 const MAX_EDITS = 2000;
 
 /**
- * The runs of the text that an edit did not touch: [{from, to, length}],
- * `from` in `before`, `to` in `after`.
+ * The runs that an edit did not touch: [{from, to, length}], `from` in
+ * `before`, `to` in `after`. Works on strings (runs of characters) and on
+ * arrays of strings (runs of items, compared with ===).
  */
 export function unchangedRuns(before, after) {
   let start = 0;
@@ -79,6 +84,16 @@ function backtrack(trace, a, b, dEnd, offset) {
   return runs.reverse();
 }
 
+/** Whole words, and every other character on its own. */
+function diffTokens(text) {
+  const out = [];
+  for (const t of tokenize(text)) {
+    if (t.type === 'word') out.push(t);
+    else for (let i = t.start; i < t.end; i++) out.push({ type: 'other', text: text[i], start: i, end: i + 1 });
+  }
+  return out;
+}
+
 function isWordAt(text, start, end) {
   return !WORD_CHAR.test(text[start - 1] ?? '') && !WORD_CHAR.test(text[end] ?? '');
 }
@@ -91,15 +106,22 @@ function isWordAt(text, start, end) {
 export function autocorrectSpans(text, autocorrect) {
   if (!autocorrect?.changes?.length || !text) return [];
   const base = autocorrect.text ?? text;
-  const runs = base === text ? [{ from: 0, to: 0, length: text.length }] : unchangedRuns(base, text);
+  const baseTokens = diffTokens(base);
+  const nowTokens = base === text ? baseTokens : diffTokens(text);
+  const runs = base === text
+    ? [{ from: 0, to: 0, length: baseTokens.length }]
+    : unchangedRuns(baseTokens.map((t) => t.text), nowTokens.map((t) => t.text));
+  const tokenAt = new Map(baseTokens.map((t, i) => [t.start, i]));
   const out = [];
   for (const [index, change] of autocorrect.changes.entries()) {
     if (change.reverted) continue;
-    const run = runs.find((r) => change.start >= r.from && change.end <= r.from + r.length);
+    const i = tokenAt.get(change.start);
+    if (i === undefined || baseTokens[i].end !== change.end) continue;
+    const run = runs.find((r) => i >= r.from && i < r.from + r.length);
     if (!run) continue;
-    const start = run.to + (change.start - run.from);
-    const end = start + (change.end - change.start);
-    if (!isWordAt(text, start, end)) continue;
+    const token = nowTokens[run.to + (i - run.from)];
+    const { start, end } = token;
+    if (text.slice(start, end) !== base.slice(change.start, change.end) || !isWordAt(text, start, end)) continue;
     out.push({ ...change, index, start, end });
   }
   return out.sort((a, b) => a.start - b.start);

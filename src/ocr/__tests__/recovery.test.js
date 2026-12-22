@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   completeLeadingNumber, findMissedRegions, findSkippedLines, inkBands, mergeRecovered, numberedLines,
-  otsuThreshold, recoverMissedLines, trimLineEdges, isBetterReread, findMergedLines, textSimilarity,
+  otsuThreshold, recoverMissedLines, trimLineEdges, isBetterReread, findMergedLines, textSimilarity, findSlices, dropSlices,
 } from '../recovery';
 
 const line = (y0, text = 'سۆز', { x0 = 100, x1 = 1200, h = 30, confidence = 90 } = {}) => ({
@@ -356,5 +356,39 @@ describe('joinPagesForText', () => {
     expect(joinPagesForText(['بىرىنچى', '', 'ئۈچىنچى\n'])).toBe(
       '--- بەت 1 / Page 1 ---\nبىرىنچى\n\n--- بەت 2 / Page 2 ---\n\n\n--- بەت 3 / Page 3 ---\nئۈچىنچى\n',
     );
+  });
+});
+
+describe('slices of a line read as symbols', () => {
+  // Boxes and confidences as measured on a page of large type.
+  const box = (text, confidence, x0, y0, x1, y1) => ({ text, confidence, bbox: { x0, y0, x1, y1 } });
+  const slice = box('»7 پيهەريىەاە ادى', 45, 177, 859, 1596, 908);
+  const whole = box('بىز پەقەت باشقىلار بىلەن', 81, 134, 849, 1629, 972);
+  const next = box('ئۇلارغا ئۆزىمىزنىڭ', 73, 302, 1020, 1652, 1145);
+  const pageOf = (...lines) => ({
+    text: 'as read', blocks: [{ bbox: { x0: 0, y0: 0, x1: 1700, y1: 1200 }, paragraphs: [{ lines }] }],
+  });
+
+  it('drops the slice and keeps the line', () => {
+    expect(dropSlices(pageOf(slice, whole, next)).text).toBe('بىز پەقەت باشقىلار بىلەن\nئۇلارغا ئۆزىمىزنىڭ\n');
+  });
+
+  it('leaves a page without slices untouched', () => {
+    const data = pageOf(whole, next);
+    expect(dropSlices(data)).toBe(data);
+    expect(dropSlices({ text: '', blocks: undefined }).text).toBe('');
+  });
+
+  it('keeps a small mark, a line read as surely, and a line below', () => {
+    const mark = box('*', 20, 1500, 860, 1540, 900);
+    const sure = { ...slice, confidence: 78 };
+    const below = { ...slice, bbox: { x0: 177, y0: 960, x1: 1596, y1: 1009 } };
+    for (const line of [mark, sure, below]) expect(findSlices([line, whole, next]).size).toBe(0);
+  });
+
+  it('keeps a line inside a box that covers two printed lines', () => {
+    const merged = box('two lines in one box', 90, 134, 300, 1629, 600);
+    const real = box('بىر قۇر', 60, 140, 310, 1600, 430);
+    expect(findSlices([merged, real, whole, next]).size).toBe(0);
   });
 });

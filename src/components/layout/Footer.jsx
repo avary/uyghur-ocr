@@ -1,7 +1,8 @@
-import { Instagram, Twitter, Youtube, Globe, Coffee } from 'lucide-react';
+import { Instagram, Twitter, Youtube, Globe, Coffee, Github } from 'lucide-react';
 import { T, useT } from '../../i18n/language';
 
 const SOCIAL = [
+  { href: 'https://github.com/WarisWorks/uyghur-ocr', icon: Github, label: 'GitHub', hoverClass: 'hover:bg-slate-800' },
   { href: 'https://instagram.com/uyghurai', icon: Instagram, label: 'Instagram', hoverClass: 'hover:bg-gradient-to-br hover:from-purple-600 hover:to-pink-500' },
   { href: 'https://twitter.com/uyghurai', icon: Twitter, label: 'Twitter', hoverClass: 'hover:bg-slate-800' },
   { href: 'https://youtube.com/@UyghurAI', icon: Youtube, label: 'YouTube', hoverClass: 'hover:bg-red-600' },

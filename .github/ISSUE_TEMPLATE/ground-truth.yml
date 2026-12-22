@@ -1,0 +1,29 @@
+name: Share corrected pages / تۈزىتىلگەن بەتلەر
+description: Offer pages you corrected for the open dataset
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Real corrected pages are what this project needs most. How to make them: [docs/real-scan-benchmark.md](https://github.com/WarisWorks/uyghur-ocr/blob/main/docs/real-scan-benchmark.md)
+  - type: textarea
+    id: source
+    attributes:
+      label: Where the pages are from
+      description: Title, year, publisher, and how they were captured (scanner, phone).
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: The "Training data (.zip)" files
+      description: Drag them here, or give a link.
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Rights
+      options:
+        - label: The pages are in the public domain, or I hold the rights to share them.
+          required: true
+        - label: I agree to publish my corrected text and images under CC BY-SA 4.0.
+          required: true

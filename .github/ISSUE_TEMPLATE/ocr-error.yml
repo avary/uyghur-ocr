@@ -1,0 +1,30 @@
+name: OCR mistake / تونۇش خاتالىقى
+description: The app read a page wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Uyghur or English, both are fine. This issue is public: attach only pages you have the right to share, with nothing private on them.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the page says
+      description: The correct text, or the words that were read wrongly.
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What the app read
+    validations:
+      required: true
+  - type: textarea
+    id: image
+    attributes:
+      label: The image
+      description: Drag it here. The original file helps most, not a screenshot.
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
