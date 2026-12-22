@@ -103,7 +103,9 @@ function ask(message, transfer) {
  * @param {number} [options.workers]  how many may work at once
  * @param {'rtl'|'ltr'} [options.direction]
  * @param {(percent: number, phase: 'load'|'read') => void} [options.onProgress]
- * @returns {Promise<ReturnType<typeof import('./reader').assemblePage>>}
+ * @returns {Promise<ReturnType<typeof import('./reader').assemblePage> & {turn: number, imageSize: {width: number, height: number}}>}
+ *   turn: how many quarters clockwise the picture was turned to read it; the
+ *   word boxes and the size are those of the turned picture
  */
 export async function readPage(image, { workers = workersFor(), direction = 'rtl', onProgress } = {}) {
   limit = Math.max(1, workers);
@@ -117,9 +119,10 @@ export async function readPage(image, { workers = workersFor(), direction = 'rtl
     loading.delete(tell);
   }
   onProgress?.(10, 'read');
-  return readLines(page, (cut) => ask({ type: 'read', cut }, [cut.data.buffer]), {
+  const result = await readLines(page, (cut) => ask({ type: 'read', cut }, [cut.data.buffer]), {
     direction, onProgress: (share) => onProgress?.(10 + 90 * share, 'read'),
   });
+  return { ...result, turn: page.turn, imageSize: { width: page.width, height: page.height } };
 }
 
 /** Stop all workers and give their memory back; the next page starts new ones. */

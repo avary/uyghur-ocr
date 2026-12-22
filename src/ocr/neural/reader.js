@@ -85,10 +85,10 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
     async find(image) {
       const input = pageInput(image);
       const map = await run(finder, input);
-      return splitColumns(image, findBoxes(
+      return findBoxes(
         { data: map.data, width: input.width, height: input.height },
         { scaleX: input.scaleX, scaleY: input.scaleY },
-      ));
+      );
     },
 
     /**
@@ -132,11 +132,14 @@ export function cutLine(image, box) {
 
 /**
  * Everything the reader may need of a picture, so that the picture itself can go.
+ * @param {{data: Uint8ClampedArray, width: number, height: number}} image
+ * @param {import('./boxes').TiltedBox[]} lines  as the finder found them
  * @returns {{boxes: import('./boxes').TiltedBox[], cuts: LineCut[], whole: LineCut|null}}
  *   whole: the picture as one line, where that is a possibility
  */
-export function cutPage(image, boxes) {
+export function cutPage(image, lines) {
   const { width, height } = image;
+  const boxes = splitColumns(image, lines);
   const row = boxes.every((box) => Math.abs(box.cy - boxes[0].cy) < 0.6 * Math.max(box.height, boxes[0].height));
   const all = { cx: width / 2, cy: height / 2, width, height, angle: 0, score: 1 };
   return {
@@ -149,20 +152,21 @@ export function cutPage(image, boxes) {
 /**
  * Read the lines of a page and put it together.
  *
- * @param {ReturnType<typeof cutPage>} page
+ * @param {ReturnType<typeof cutPage> & {found?: Array<import('../types').OcrWord[]>}} page
+ *   `found`: the words of lines that have been read before
  * @param {(cut: LineCut) => Promise<import('../types').OcrWord[]>} read
  *   reads one line; called for all lines at once, so several workers can share them
  * @param {{direction?: 'rtl'|'ltr', onProgress?: (share: number) => void}} [options]
  */
-export async function readLines({ boxes, cuts, whole }, read, { direction = 'rtl', onProgress } = {}) {
+export async function readLines({ boxes, cuts, whole, found: before = [] }, read, { direction = 'rtl', onProgress } = {}) {
   const total = cuts.reduce((sum, cut) => sum + cut.width, 0) || 1;
-  const found = new Array(cuts.length);
+  const found = Array.from(cuts, (_, i) => before[i]);
   let done = 0;
   // The longest lines first, so that no worker is left with one at the end.
   const order = cuts.map((cut, i) => i).sort((a, b) => cuts[b].width - cuts[a].width);
   await Promise.all(order.map(async (i) => {
     const size = cuts[i].width;
-    found[i] = await read(cuts[i]);
+    found[i] ??= await read(cuts[i]);
     done += size;
     onProgress?.(done / total);
   }));

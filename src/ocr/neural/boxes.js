@@ -150,12 +150,31 @@ export function smallestBox(points) {
   return { cx, cy, ...upright(width, height, angle) };
 }
 
+const QUARTER = Math.PI / 2;
+
 /** The same rectangle with its angle within 45° of level. */
 function upright(width, height, angle) {
-  const quarter = Math.PI / 2;
-  const turns = Math.round(angle / quarter);
-  const rest = angle - turns * quarter;
+  const turns = Math.round(angle / QUARTER);
+  const rest = angle - turns * QUARTER;
   return turns % 2 ? { width: height, height: width, angle: rest } : { width, height, angle: rest };
+}
+
+/**
+ * A box as it stands once the picture is turned clockwise.
+ * @param {TiltedBox} box
+ * @param {{width: number, height: number}} picture  before turning
+ * @param {number} quarters  1, 2 or 3 quarter turns
+ * @returns {TiltedBox}
+ */
+export function turnBox(box, { width, height }, quarters) {
+  const [cx, cy] = [[box.cx, box.cy], [height - box.cy, box.cx], [width - box.cx, height - box.cy], [box.cy, width - box.cx]][quarters];
+  return { ...box, cx, cy, ...upright(box.width, box.height, box.angle + quarters * QUARTER) };
+}
+
+/** The same box in the picture as it is, for lines that are level only once the picture is turned. */
+export function readTurned(box, quarters) {
+  const { width, height, angle } = upright(box.width, box.height, box.angle + quarters * QUARTER);
+  return { ...box, width, height, angle: angle - quarters * QUARTER };
 }
 
 /** The four corners of a box: top left, top right, bottom right, bottom left. */

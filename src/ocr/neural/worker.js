@@ -3,7 +3,7 @@
  *
  * Messages, each answered with {id, result} or {id, error}:
  *   {id, type: 'start'}        load the runtime and the models; {id, progress} on the way
- *   {id, type: 'find', image}  the lines of a picture, cut out (cutPage in reader.js)
+ *   {id, type: 'find', image}  the lines of a picture, cut out (openPage in upright.js)
  *   {id, type: 'read', cut}    the words of one line
  *
  * `image` is {data, width, height}, RGBA. The cuts go back to the page, which
@@ -15,8 +15,9 @@ import { DEFAULT_LEXICON_URL } from '@uyghurcommunity/spell';
 import runtimeUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { forgetOthers, loadFile } from './files';
 import { FINDER, LETTERS, LINE_READER, MODEL_FOLDER } from './models';
-import { createReader, cutPage } from './reader';
+import { createReader } from './reader';
 import { createSpelling } from './spelling';
+import { openPage } from './upright';
 
 /** What there is to load, with its share of the whole for the progress bar. */
 const PARTS = [
@@ -67,7 +68,7 @@ const tasks = {
     reader ??= start(onProgress);
     await reader;
   },
-  find: async ({ image }) => cutPage(image, await (await reader).find(image)),
+  find: async ({ image }) => openPage(await reader, image),
   read: async ({ cut }) => (await reader).read(cut),
 };
 

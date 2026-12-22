@@ -7,8 +7,9 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FINDER, LETTERS, LINE_READER } from '../src/ocr/neural/models';
-import { createReader, cutPage, readLines } from '../src/ocr/neural/reader';
+import { createReader, readLines } from '../src/ocr/neural/reader';
 import { createSpelling } from '../src/ocr/neural/spelling';
+import { openPage } from '../src/ocr/neural/upright';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const inPublic = (...path) => join(ROOT, 'public', ...path);
@@ -36,7 +37,7 @@ export function createLineReader({ lines = inPublic('models', LINE_READER), lett
     return last;
   };
   return {
-    read: async (image) => readLines(cutPage(image, await reader.find(image)), inTurn),
+    read: async (image) => readLines(await openPage(reader, image), inTurn),
     release: reader.release,
   };
 }

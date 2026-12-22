@@ -8,6 +8,7 @@
  */
 
 import { LINE_READER_PRESET, runPipelineOffThread, toDataUrl, toRaster } from '../../preprocess';
+import { rotateDataUrl } from '../../utils/rotateImage';
 import { letterCount } from '../fallback';
 import { isSupported, readPage, stopReaders, workersFor } from './client';
 
@@ -50,21 +51,22 @@ export async function readWithNetworks(source, {
       preset: LINE_READER_PRESET, adjustments, straighten, maxEdge: mobile ? MAX_EDGE_MOBILE : MAX_EDGE,
     });
     const { image } = prepared;
-    const { width, height } = image;
-    const allSteps = [...steps, ...prepared.steps];
-    // The picture as it was read, for the word boxes: the original where nothing changed.
+    // The picture as it is read, for the word boxes: the original where nothing changed.
     const dataUrl = prepared.steps.length || typeof source !== 'string' ? toDataUrl(image, { type: 'image/jpeg', quality: 0.92 }) : source;
     onProgress?.(100, 'prepare');
 
-    const page = await readPage(image, { workers: workersFor({ mobile }), onProgress });
+    const { turn, ...page } = await readPage(image, { workers: workersFor({ mobile }), onProgress });
     failures = 0;
     if (!letterCount(page.text)) return null;
+    const allSteps = [...steps, ...prepared.steps, ...(turn ? [`turned the page by ${90 * turn}°`] : [])];
+    const { width, height } = page.imageSize;
     return {
       result: {
-        ...page, language, mode, source: 'line-reader', durationMs: Date.now() - started, imageSize: { width, height }, preprocessSteps: allSteps, recoveredLines: 0,
+        ...page, language, mode, source: 'line-reader', durationMs: Date.now() - started, preprocessSteps: allSteps, recoveredLines: 0,
       },
       info: {
-        preset: LINE_READER_PRESET, steps: allSteps, skewAngle: 0, straightened: prepared.straightened, dataUrl, width, height,
+        preset: LINE_READER_PRESET, steps: allSteps, skewAngle: 0, straightened: prepared.straightened, width, height,
+        dataUrl: turn ? await rotateDataUrl(dataUrl, 90 * turn) : dataUrl,
       },
     };
   } catch (error) {
