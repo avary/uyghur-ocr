@@ -45,10 +45,12 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 | Page condition | Character error rate | Word error rate | Errors caught | Correct fix in top suggestion |
 |---|---|---|---|---|
-| Clean | 2.5% | 7.3% | 85% | 71% |
-| Degraded (blur, tilt, JPEG) | 2.9% | 7.6% | 88% | 72% |
+| Clean | 0.5% | 1.4% | 56% | 33% |
+| Degraded (blur, tilt, JPEG) | 1.2% | 2.5% | 54% | 38% |
 
-Without re-reading skipped lines, the character error rate is 4.3% (clean) and 3.2% (degraded). Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
+With Tesseract's own Uyghur model alone, as before, it was 1.6% and 2.1% of characters, 7.3% and 7.6% of words. The few errors left are harder ones, so the spell checker catches a smaller share of them.
+
+Uyghur is read with two models together: Tesseract's, and [gheyret's `ukij` model](https://github.com/gheyret/UyghurOCR) (MIT), which reads Uyghur book typefaces far better. Thank you, gheyret! Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
 
 Known weak spot: pages with a few lines of very large, sharp type, where about 9 characters in 100 are still read wrongly.
 

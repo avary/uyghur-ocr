@@ -6,3 +6,6 @@ Third-party material included here keeps its own license:
   from Uyghur Wikipedia (https://ug.wikipedia.org), licensed CC BY-SA 4.0 by
   Wikipedia contributors. See the ATTRIBUTION.txt file next to each.
 - public/fonts/ALKATIP Gezit.ttf is distributed under its author's terms.
+- public/models/ukij202601.traineddata.gz is gheyret's Uyghur model from
+  https://github.com/gheyret/UyghurOCR (MIT), and public/models/uig.traineddata.gz
+  is Tesseract's (Apache-2.0). See public/models/ATTRIBUTION.txt.

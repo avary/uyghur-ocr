@@ -1,0 +1,41 @@
+uig.traineddata.gz: Tesseract's own Uyghur model
+
+Source:  https://github.com/tesseract-ocr/tessdata_best, integer version as
+         published in the npm package @tesseract.js-data/uig (4.0.0_best_int)
+Licence: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+----------------------------------------------------------------------
+
+ukij202601.traineddata.gz: Tesseract model for printed Uyghur
+
+Source:  https://github.com/gheyret/UyghurOCR (tessdata/ukij.traineddata, the
+         version of 2026-01-01), by gheyret, retrained from the earlier Uyghur
+         model
+Changes: weights converted to integers with `combine_tessdata -c`, then gzipped
+         (16.3 MB -> 2.6 MB). Nothing was retrained.
+Original SHA-256:
+         f21e217a9146a67292eaab9bacdad298a6c0eb9ee5cecf8a94ec308000d150c8
+
+Licence of UyghurOCR:
+
+MIT License
+
+Copyright (c) 2020 Uyghur
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

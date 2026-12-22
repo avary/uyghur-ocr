@@ -172,7 +172,7 @@ export const why = {
       en: 'Image of three lines of printed Uyghur text',
     },
     /** What the app reads from that image, letter for letter. Read it again before changing either. */
-    sampleText: 'ئۇيغۇر تىلى تۈركىي تىللار ئائىلىسىگە تەۋە بولۇپ ، ئەرەب يېزىقى ئاساسىدىكى ئېلىپبە بىلەن يېزىلىدۇ.',
+    sampleText: 'ئۇيغۇر تىلى تۈركىي تىللار ئائىلىسىگە تەۋە بولۇپ، ئەرەب يېزىقى ئاساسىدىكى ئېلىپبە بىلەن يېزىلىدۇ.',
   },
 };
 
@@ -203,8 +203,8 @@ export const openProject = {
       id: 'accuracy',
       title: { ug: 'توغرىلىقى ئۆلچەنگەن', en: 'Measured, not promised' },
       text: {
-        ug: 'سىناق ئۈچۈن ياسالغان پاكىز بەتلەردە ھەر 100 ھەرپتىن 2–3 ى خاتا ئوقۇلىدۇ. ھەقىقىي كىتابلاردا خاتالىق كۆپرەك بولىدۇ، ئۇنى تېخى ئۆلچىمىدۇق.',
-        en: 'On clean, computer-made test pages, 2 to 3 characters in 100 are read wrongly. Real books are harder, and we have not measured them yet.',
+        ug: 'سىناق ئۈچۈن ياسالغان پاكىز بەتلەردە ھەر 100 ھەرپتىن تەخمىنەن 1 ى خاتا ئوقۇلىدۇ. ھەقىقىي كىتابلاردا خاتالىق كۆپرەك بولىدۇ، ئۇنى تېخى ئۆلچىمىدۇق.',
+        en: 'On clean, computer-made test pages, about 1 character in 100 is read wrongly. Real books are harder, and we have not measured them yet.',
       },
       link: { ug: 'ئۆلچەش ئۇسۇلى', en: 'How we measure' },
       href: `${REPO}/blob/main/bench/README.md`,

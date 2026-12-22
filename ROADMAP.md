@@ -13,7 +13,7 @@ maintained by one person, and speed depends on time and funding.
 | Test set of line images with exact text | Built by `npm run dataset`: synthetic, for evaluation only |
 | Tools to turn corrected pages into training data | Released: Download → Training data (.zip) |
 | Ground truth from real scanned pages | **Not yet.** This is the main gap |
-| A Uyghur recognition model of our own | **Not yet.** The app uses Tesseract's public `uig` model |
+| A Uyghur recognition model of our own | **Not yet.** The app uses Tesseract's public `uig` model together with gheyret's `ukij` model |
 
 ## Next
 

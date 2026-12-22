@@ -21,7 +21,8 @@
  * Results are written to bench/results/<timestamp>.json as well as printed.
  */
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
@@ -30,6 +31,8 @@ import { createWorker, PSM } from 'tesseract.js';
 
 import { analyze, loadLexicon, resetLexicon, getLexicon } from '../src/correction';
 import { parseLexiconTsv } from '@uyghurcommunity/spell';
+import { MODEL_FOLDER, modelsFor } from '../src/ocr/models';
+import { attachPunctuation, fixUyghurComma } from '../src/ocr/engine';
 import { recoverMissedLines } from '../src/ocr/recovery';
 import { cer, wer, scoreSuggestions, sumStats } from './metrics';
 
@@ -113,15 +116,26 @@ function useLexicon(name) {
   return loadLexicon(words, { name, frequencies });
 }
 
+// Score what the app shows: it puts › back to ، and writes no space before a
+// comma or full stop, where Wikipedia (the reference) often has one.
+const tidy = (text) => attachPunctuation(fixUyghurComma({ text, lines: [] }, 'uig'), 'uig').text;
+
 const pct = (x) => `${(100 * x).toFixed(1)}%`;
 const ratio = (a, b) => (b ? a / b : 0);
 
 const samples = GT_DIR ? groundTruthSamples(resolve(GT_DIR)) : await syntheticSamples();
 console.log(`\n${samples.length} samples (${GT_DIR ? `ground truth from ${GT_DIR}` : `${PAGES} synthetic pages × ${CONDITIONS.join('/')}`})`);
 
-const cachePath = join(ROOT, 'bench/.cache');
+// Reads with the app's two models. --model FILE reads with that traineddata
+// file alone and --stock with Tesseract's own, to compare.
+const MODEL = opt('model', null);
+const cachePath = MODEL ? mkdtempSync(join(tmpdir(), 'uig-model-')) : join(ROOT, 'bench/.cache');
 mkdirSync(cachePath, { recursive: true });
-const worker = await createWorker('uig', 1, { cachePath });
+if (MODEL) copyFileSync(MODEL, join(cachePath, 'uig.traineddata'));
+const ALONE = MODEL || args.includes('--stock');
+const worker = ALONE
+  ? await createWorker('uig', 1, { cachePath })
+  : await createWorker(modelsFor('uig').models, 1, { langPath: join(ROOT, 'public', MODEL_FOLDER), cacheMethod: 'none' });
 const PAGE_PSM = GT_DIR ? PSM.SINGLE_LINE : PSM.AUTO;
 await worker.setParameters({ tessedit_pageseg_mode: PAGE_PSM });
 
@@ -132,8 +146,9 @@ for (const s of samples) {
   const data = RECOVER ? await recoverMissedLines(worker, s.image, raw, { restorePsm: PAGE_PSM }) : raw;
   ocr.push({
     ...s,
-    hypothesis: data.text,
-    rawHypothesis: raw.text,
+    reference: tidy(s.reference),
+    hypothesis: tidy(data.text),
+    rawHypothesis: tidy(raw.text),
     recoveredLines: data.recoveredLines ?? 0,
     ocrMs: performance.now() - t0,
     confidence: raw.confidence,

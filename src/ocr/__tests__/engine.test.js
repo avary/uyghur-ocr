@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fixUyghurComma, normalize, SEGMENTATION_MODES } from '../engine';
+import { attachPunctuation, fixUyghurComma, normalize, SEGMENTATION_MODES } from '../engine';
 
 /** A Tesseract 5 style page, trimmed to the fields `normalize` reads. */
 function page({ text, confidence, blocks }) {
@@ -170,5 +170,31 @@ describe('fixUyghurComma', () => {
 
   it('leaves other languages alone', () => {
     expect(fixUyghurComma(result, 'eng')).toBe(result);
+  });
+});
+
+describe('attachPunctuation', () => {
+  const result = {
+    text: 'بىراق ، بىز كەلدۇق .\n. يەنە 12.5',
+    lines: [
+      line('بىراق ، بىز كەلدۇق .', 90, [0, 0, 100, 10], [
+        word('بىراق', 90, [80, 0, 100, 10]), word('،', 60, [76, 6, 78, 12]),
+        word('بىز', 90, [50, 0, 70, 10]), word('كەلدۇق', 90, [20, 0, 45, 10]), word('.', 50, [15, 8, 17, 10]),
+      ]),
+      line('. يەنە 12.5', 90, [0, 20, 100, 30], [word('.', 50, [98, 28, 100, 30]), word('يەنە', 90, [60, 20, 90, 30]), word('12.5', 90, [40, 20, 55, 30])]),
+    ],
+  };
+
+  it('joins marks to the word before, in the text and in the words', () => {
+    const { text, lines } = attachPunctuation(result, 'uig');
+    expect(text).toBe('بىراق، بىز كەلدۇق.\n. يەنە 12.5');
+    expect(lines[0].text).toBe('بىراق، بىز كەلدۇق.');
+    expect(lines[0].words.map((w) => w.text)).toEqual(['بىراق،', 'بىز', 'كەلدۇق.']);
+    expect(lines[0].words[0].bbox).toEqual({ x0: 76, y0: 0, x1: 100, y1: 12 });
+    expect(lines[1].words.map((w) => w.text)).toEqual(['.', 'يەنە', '12.5']);
+  });
+
+  it('leaves other languages alone', () => {
+    expect(attachPunctuation(result, 'eng')).toBe(result);
   });
 });
