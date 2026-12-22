@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assemblePage, confidenceOf, createReader, cutLine, cutPage, ownWords, readLines, splitColumns } from '../reader';
+import { assemblePage, confidenceOf, createReader, cutLine, cutPage, joinDots, ownWords, readLines, splitColumns } from '../reader';
 
 const box = (x0, x1, cy, height = 20) => ({ cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, score: 0.9 });
 const word = (text, x0, x1, confidence = 0.9) => ({ text, confidence, bbox: { x0, x1, y0: 0, y1: 10 } });
@@ -75,6 +75,23 @@ describe('two columns standing close together', () => {
     expect(ownWords(boxes, found)).toEqual(found);
     const tilted = { ...box(100, 300, 50), angle: 0.2 };
     expect(ownWords([tilted, box(320, 500, 80)], [[at('سۆز', 280, 300, 68)], []])[0]).toHaveLength(1);
+  });
+});
+
+describe('dotted lines', () => {
+  /** Words with boxes from right to left, ten pixels each. */
+  const line = (text) => joinDots(text.split(' ').map((t, i) => word(t, 500 - 10 * i, 508 - 10 * i, 0.9)));
+  const read = (text) => line(text).map((w) => w.text).join(' ');
+
+  it('become one "..."', () => {
+    expect(read('سۆز. .. ... . 132')).toBe('سۆز ... 132');
+    expect(read('سۆز .. ... 7')).toBe('سۆز ... 7');
+    expect(read('سۆز .. 7')).toBe('سۆز ... 7');
+    expect(line('سۆز .. ... 7')[1].bbox).toMatchObject({ x0: 480, x1: 498 });
+  });
+
+  it('and other full stops stay as they are', () => {
+    for (const same of ['ياتىدۇ. 4. ھە', 'بىيىسىدە . 3. قۇ', 'سۆز ... ئا', 'سۆز... ئا', '1.5 سۆز.']) expect(read(same)).toBe(same);
   });
 });
 

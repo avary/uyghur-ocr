@@ -223,7 +223,7 @@ export function assemblePage(boxes, found, layout) {
   const { rows, columns } = readingOrder(kept.map((i) => boxes[i]), layout);
   const lines = rows.map((row) => {
     const items = row.items.map((k) => kept[k]);
-    const words = items.flatMap((i) => found[i]);
+    const words = joinDots(items.flatMap((i) => found[i]));
     return {
       text: words.map((w) => w.text).join(' '),
       confidence: 100 * confidenceOf(words),
@@ -237,6 +237,34 @@ export function assemblePage(boxes, found, layout) {
     lines,
     columns,
   };
+}
+
+const DOTS = /^\.+$/;
+
+/**
+ * A dotted line, as in a table of contents, is read as some dots here and
+ * there, the first of them perhaps on the word before. "..." stands for them all.
+ */
+export function joinDots(words) {
+  const out = [];
+  for (const word of words) {
+    const before = out[out.length - 1];
+    const goesOn = before?.text.endsWith('.');
+    if (!DOTS.test(word.text) || (word.text === '.' && !goesOn)) {
+      out.push(word);
+      continue;
+    }
+    const line = { ...word, text: '...' };
+    if (goesOn && DOTS.test(before.text)) {
+      out.pop();
+      line.confidence = Math.max(before.confidence, word.confidence);
+      line.bbox = around([before.bbox, word.bbox]);
+    } else if (goesOn) {
+      out[out.length - 1] = { ...before, text: before.text.replace(/\.+$/, '') };
+    }
+    out.push(line);
+  }
+  return out;
 }
 
 /** Mean confidence, longer words counting for more. */

@@ -1,6 +1,6 @@
 """Teach the line reader Uyghur.
 
-python3 train.py --fonts FOLDER --signs FOLDER --out FOLDER [--minutes 120] [--start WEIGHTS.pt]
+python3 train.py --fonts FOLDER --signs FOLDER --out FOLDER [--minutes 180] [--start WEIGHTS.pt]
 
 One process draws pictures while the others learn from them, so no two lessons
 are the same and nothing has to be stored. What is saved is the running average
@@ -133,7 +133,7 @@ def main():
     parser.add_argument('--signs', required=True, help='the unpacked dataset, with train-real-label.txt')
     parser.add_argument('--sentences', default=os.path.join(os.path.dirname(__file__), '../work/sentences.json'))
     parser.add_argument('--out', required=True)
-    parser.add_argument('--minutes', type=float, default=120)
+    parser.add_argument('--minutes', type=float, default=180)
     parser.add_argument('--start', help='go on from these weights instead of the published network')
     parser.add_argument('--threads', type=int, default=max(1, (os.cpu_count() or 2) - 1))
     parser.add_argument('--rate', type=float, default=4e-4)
