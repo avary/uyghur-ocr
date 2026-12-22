@@ -2,13 +2,18 @@
 /**
  * The pages of the comparison in docs/ocr-comparison.md, undamaged.
  *
- *   node bench/compare/make-pages.mjs FONT_FOLDER [OUT]     # OUT: bench/compare/work
+ *   node bench/compare/make-pages.mjs FONT_FOLDER [OUT [STORIES]]     # OUT: bench/compare/work
  *
  * writes OUT/clean/<layout>-<font>.png, OUT/large/clean-<layout>-<font>.png and
  * OUT/crops/crop-….png, each with a .txt of what it says. damage.py makes scans,
  * photos and old print of the first. The text is from articles no part of this
  * project has learned from; the fonts were never used in training either, and are
  * not in this repository (see README.md here).
+ *
+ * STORIES is ug_udt-ud-test.conllu of https://github.com/UniversalDependencies/UD_Uyghur-UDT
+ * (CC BY-SA 4.0): stories and school reading. Everything else here is from
+ * Wikipedia, and so are the lessons of our reader, though from other articles.
+ * These pages show whether it can only read that.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -16,9 +21,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const [fontFolder, out = join(HERE, 'work')] = process.argv.slice(2);
+const [fontFolder, out = join(HERE, 'work'), storyFile] = process.argv.slice(2);
 if (!fontFolder) {
-  console.error('Which folder has the fonts?  node bench/compare/make-pages.mjs FONT_FOLDER [OUT]');
+  console.error('Which folder has the fonts?  node bench/compare/make-pages.mjs FONT_FOLDER [OUT [STORIES]]');
   process.exit(1);
 }
 
@@ -77,6 +82,19 @@ const PAGES = {
     ],
   },
 };
+/** One page of the stories: five paragraphs that follow each other. Every page is from another part of the file. */
+function storyPages(file) {
+  const all = readFileSync(file, 'utf8').split('\n').filter((line) => line.startsWith('# text = '))
+    .map((line) => line.slice(9).trim()).filter((text) => !/[_a-z]/i.test(text));
+  return (number) => {
+    let at = number * 90;
+    const take = (count) => all.slice(at, at += count);
+    return [
+      block('h', take(1)[0].split(' ').slice(0, 5).join(' ')),
+      ...Array.from({ length: 5 }, () => block('p', take(3).join(' '))),
+    ];
+  };
+}
 const PAGE_STYLE = `
   .h{font-size:1.4em;text-align:center;margin-bottom:.6em}
   .big{font-size:2.1em;line-height:1.5;text-align:center;margin-bottom:.5em}
@@ -187,6 +205,17 @@ for (const font of FONTS) {
     const body = html(blocks.filter((b) => b.kind !== 'col')) + (columns.length ? `<div class="cols">${html(columns)}</div>` : '');
     await draw(browser, {
       file: join(out, 'clean', `${layout}-${font}`), font, css, style: PAGE_STYLE, body,
+      text: blocks.map((b) => b.text), viewport: { width: 1500, height: 1200 },
+    });
+  }
+}
+
+if (storyFile) {
+  const pageOf = storyPages(storyFile);
+  for (const [i, font] of FONTS.entries()) {
+    const blocks = pageOf(i);
+    await draw(browser, {
+      file: join(out, 'clean', `story-${font}`), font, css: PAGES.book.css, style: PAGE_STYLE, body: html(blocks),
       text: blocks.map((b) => b.text), viewport: { width: 1500, height: 1200 },
     });
   }

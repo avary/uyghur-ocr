@@ -17,14 +17,17 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { comparedWords, levenshtein } from '../metrics';
 
+const story = (n) => /^[a-z]+-story-/.test(n);
+const page = (kind) => (n, folder) => folder === 'pages' && n.startsWith(`${kind}-`) && !story(n);
 const KINDS = [
-  ['Clean page', (n, folder) => folder === 'pages' && n.startsWith('clean-')],
-  ['Flatbed scan', (n) => n.startsWith('scan-')],
-  ['Phone photo', (n) => n.startsWith('photo-')],
-  ['Old print, imitated', (n) => n.startsWith('old-')],
+  ['Clean page', page('clean')],
+  ['Flatbed scan', page('scan')],
+  ['Phone photo', page('photo')],
+  ['Old print, imitated', page('old')],
   ['One line, cut out', (n) => n.startsWith('crop-1line')],
   ['A few lines, cut out', (n) => n.startsWith('crop-lines')],
-  ['**All of these**', (_, folder) => folder === 'pages' || folder === 'crops'],
+  ['**All of these**', (n, folder) => (folder === 'pages' && !story(n)) || folder === 'crops'],
+  ['Stories instead of Wikipedia, all four ways', story],
   ['Full book page, letter', (n) => /^clean-(dense|letter)-/.test(n)],
   ['Newspaper sheet, 5 columns', (n) => /^clean-(sheet|half)-/.test(n)],
   ['Real photos: a word on a sign', (_, folder) => folder === 'signs'],

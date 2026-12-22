@@ -1,4 +1,8 @@
-# Training the Uyghur model
+# Training the Uyghur models
+
+The app has two readers. The one it tries first, a small network that reads whole
+lines, has its own folder: [line-reader/](line-reader/). This page is about the
+second, the model for Tesseract.
 
 How `public/models/uyghur202612.traineddata.gz` was made: gheyret's
 [`ukij` model](https://github.com/gheyret/UyghurOCR) (MIT), trained further on

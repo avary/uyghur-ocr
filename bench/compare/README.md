@@ -9,7 +9,8 @@ our numbers, add a tool, or measure a new version of theirs.
 
 ```sh
 npm install
-node bench/compare/make-pages.mjs /path/to/fonts            # writes to bench/compare/work
+curl -LO https://raw.githubusercontent.com/UniversalDependencies/UD_Uyghur-UDT/r2.17/ug_udt-ud-test.conllu
+node bench/compare/make-pages.mjs /path/to/fonts bench/compare/work ug_udt-ud-test.conllu
 pip install augraphy opencv-python-headless
 python3 bench/compare/damage.py                             # scans, photos, old print
 node bench/compare/signs.mjs /path/to/dataset               # real photos of signs
@@ -21,6 +22,10 @@ node bench/compare/signs.mjs /path/to/dataset               # real photos of sig
   Amiri, Harmattan and Scheherazade New are on
   [Google Fonts](https://github.com/google/fonts/tree/main/ofl). Put the files
   named in `make-pages.mjs` into one folder.
+- **Text**: articles of Uyghur Wikipedia that nothing here has learned from
+  (`bench/corpus/`), and stories from the
+  [Uyghur Dependency Treebank](https://github.com/UniversalDependencies/UD_Uyghur-UDT)
+  (CC BY-SA 4.0).
 - **Dataset**: [Uyghur_OCR_SUST_RUST](https://huggingface.co/datasets/anke01/Uyghur_OCR_SUST_RUST)
   (MIT), unpacked.
 - `CHROMIUM_PATH=/path/to/chromium` is needed when Playwright's own browser is

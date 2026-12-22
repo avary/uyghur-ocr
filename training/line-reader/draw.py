@@ -12,6 +12,7 @@ import re
 
 import cv2
 import numpy as np
+from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
 cv2.setNumThreads(1)
@@ -42,6 +43,8 @@ CHECKS = 'UKIJQara UKIJQara-b UKIJTor'
 
 # Letters that join to the one after them.
 JOINING = set('ئبپتجچخسشغفقكگڭلمنھىيې')
+# Parts of a word that hang together: up to and including letters that do not join.
+PARTS = re.compile('[^اەوۇۆۈۋرزژدذآأإء]*(?:[اەوۇۆۈۋرزژدذآأإء]+|$)')
 LATIN = '''time year people way day man thing woman life child world school state family student group country problem hand part
 place case week company system program question work number night point home water room mother area money story fact month
 lot right study book eye job word business issue side kind head house service friend father power hour game line'''.split()
@@ -53,7 +56,7 @@ def chance(r, p):
 
 class Fonts:
     def __init__(self, folder):
-        self.folder, self.open = folder, {}
+        self.folder, self.open, self.strokes = folder, {}, {}
         self.print, self.signs, self.checks = (self.listed(names) for names in (PRINT, SIGNS, CHECKS))
 
     def listed(self, names):
@@ -88,6 +91,40 @@ class Fonts:
         image = Image.new('L', (x1 - x0 + 8, y1 - y0 + 8))
         ImageDraw.Draw(image).text((4 - x0, 4 - y0), text, font=font, fill=255, direction='rtl', language='ug')
         return np.asarray(image)
+
+    def drawn_loosely(self, text, path, size, r):
+        """The same with wide gaps inside words and narrow ones between them, or None. In many Uyghur
+        typefaces the two are nearly alike, and a reader that trusts them cuts words in two."""
+        if re.search('[A-Za-z0-9]', text):
+            return None
+        font = self.get(path, size)
+        inside, even = r.triangular(0, .16, .03) * size, chance(r, .6)
+        between = max(.1 * size, font.getlength(' ') * r.uniform(.6, 1.25))
+        pen, parts = 0., []                                     # from the right end of the line to the left
+        for word in text.split(' '):
+            for part in filter(None, PARTS.findall(word)):
+                parts.append((pen, part))
+                pen -= font.getlength(part, direction='rtl', language='ug') + inside * (1 if even else r.uniform(0, 1.6))
+            pen -= between
+        if not 3 < -pen < 5000:
+            return None
+        width, height = int(-pen) + 4 * size, 5 * size
+        image = Image.new('L', (width, height))
+        draw = ImageDraw.Draw(image)
+        for pen, part in parts:
+            draw.text((width - 2 * size + pen, 3 * size), part, font=font, fill=255, direction='rtl', language='ug', anchor='rs')
+        letters = np.asarray(image)
+        rows, columns = np.flatnonzero(letters.any(1)), np.flatnonzero(letters.any(0))
+        if len(columns) < 3:
+            return None
+        return letters[max(0, rows[0] - 4):rows[-1] + 5, max(0, columns[0] - 4):columns[-1] + 5]
+
+    def stretches(self, path):
+        """Does the typeface have the connecting stroke? Without it an empty box would be drawn."""
+        if path not in self.strokes:
+            with TTFont(path, lazy=True) as file:
+                self.strokes[path] = ord('ـ') in file.getBestCmap()
+        return self.strokes[path]
 
 
 class Texts:
@@ -201,10 +238,11 @@ def camera(image, r, n, blur, noise, quality=(30, 92)):
 # --- The three kinds of picture -----------------------------------------------
 
 def paper(text, r, n, fonts, names=None):
-    """A line of print, as it is cut out of a scan or a photo of a page."""
-    names = names or fonts.print
+    """A line of print, as it is cut out of a scan or a photo of a page.
+    `names`: other typefaces than those for lessons, and nothing but plainly set lines."""
     size = int(r.triangular(15, 64, 26))
-    letters = fonts.drawn(spaced(text, r), r.choice(names), size)
+    letters = fonts.drawn(spaced(text, r), r.choice(names), size) if names else typeset(text, r, fonts, size)
+    names = names or fonts.print
     if letters is None:
         return None
     h, w = letters.shape
@@ -260,6 +298,45 @@ def paper(text, r, n, fonts, names=None):
         k = r.uniform(.45, .85)
         image = cv2.resize(image, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
     return black_and_white(image, r, size, H) if chance(r, .16) else image
+
+
+def typeset(text, r, fonts, size):
+    """A line as books have them: stretched to the edge of its column, badly spaced, slanted, or bent."""
+    path = r.choice(fonts.print)
+    if chance(r, .10) and fonts.stretches(path):
+        text = ' '.join(longer(word, r) if chance(r, .35) else word for word in text.split(' '))
+    wide = spaced(text, r)
+    letters = fonts.drawn_loosely(text, path, size, r) if wide == text and chance(r, .34) else None
+    if letters is None:
+        letters = fonts.drawn(wide, path, size)
+    if letters is not None and chance(r, .06):
+        letters = slanted(letters, r)
+    if letters is not None and letters.shape[1] > 5 * size and chance(r, .16):
+        letters = bent(letters, r, size)
+    return letters
+
+
+def slanted(letters, r):
+    k = r.uniform(.08, .3) * r.choice((1, 1, -1))
+    h, w = letters.shape
+    lean = np.float32([[1, -k, max(0., k) * h], [0, 1, 0]])
+    return cv2.warpAffine(letters, lean, (w + int(np.ceil(abs(k) * h)), h))
+
+
+def bent(letters, r, size):
+    """On a page that does not lie flat, as in a photo of an open book."""
+    h, w = letters.shape
+    x = np.linspace(0, 1, w, dtype='float32')
+    at = r.uniform(-.3, 1.3)
+    curve = (x - at) ** 2 if chance(r, .6) else np.sin(np.pi * (x * r.uniform(.5, 1.2) + at))
+    depth = r.uniform(.08, .6) * size
+    curve = (curve - curve.min()) / max(1e-6, float(curve.max() - curve.min())) * depth
+    if chance(r, .5):
+        curve = depth - curve
+    height = h + int(np.ceil(depth))
+    columns = np.repeat(np.arange(w, dtype='float32')[None], height, 0)
+    rows = np.arange(height, dtype='float32')[:, None] - curve[None]
+    return cv2.remap(letters, columns, rows, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
 
 def spaced(text, r):
@@ -335,7 +412,7 @@ def lightness(bgr):
 
 
 def longer(word, r):
-    """Sign painters stretch joins: some connecting strokes more. It still says the same."""
+    """Joins are stretched to fill a line, and on signs. It still says the same."""
     joins = [i + 1 for i in range(len(word) - 1)
              if word[i] in JOINING and word[i + 1].isalpha() and word[i:i + 2] != 'لا']
     if not joins:
@@ -346,10 +423,11 @@ def longer(word, r):
 
 def sign(text, r, n, fonts, backgrounds):
     """A word on a shop sign, a poster or a screen."""
-    if chance(r, .16):
+    path = r.choice(fonts.signs)
+    if chance(r, .16) and fonts.stretches(path):
         text = ' '.join(longer(word, r) for word in text.split(' '))
     size = r.randint(34, 72)
-    letters = fonts.drawn(text, r.choice(fonts.signs), size)
+    letters = fonts.drawn(text, path, size)
     if letters is None:
         return None
     if chance(r, .3):                                           # wide or narrow letters
