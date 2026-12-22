@@ -28,6 +28,9 @@ node bench/compare/make-pages.mjs /path/to/fonts bench/compare/work3 ug_udt-ud-t
 python3 bench/compare/damage.py bench/compare/work3
 ```
 
+The 24 photos of an open book show the stories of the first three sets, so run
+`camera.py` on those three folders.
+
 - **Fonts** are not in this repository, because their terms differ. The Uyghur
   ones (ALKATIP, UKIJ, Alp, Tuz, Layli, and the eight of the fourth set) are in
   [UyCode/uyfonts](https://github.com/UyCode/uyfonts); Amiri, Harmattan and

@@ -46,6 +46,9 @@ What we take from it:
 - **Newspapers.** With Tesseract 85 to 90 of 100 words of a five-column sheet are read, but
   most of them across the columns, so the text is of little use. Pütük lost most of the
   columns. Ours reads one column after the other.
+- **Picture by picture**, ours made the fewest mistakes, or as few as the best, on 156 of
+  the 165. On the other 9 another tool was better, once by 11 words: a worn page in the
+  typeface Tuz, which Pütük read without a mistake.
 - **It is not the encyclopedia.** Stories, a kind of text our reader never learned from,
   come out better than the articles.
 
@@ -64,7 +67,8 @@ We knew the texts and the typefaces of these pages by then, but not the photos. 
 reader the bend makes no difference: the same pages, flat and clean, also have 0.3% of
 the words wrong. Pütük goes from 18.3% to 24.9%, UKIJ's model from 6.4% to 27.5%. Pütük
 read 7 of the 24 pages all but perfectly; on others it takes the end of a bent line for a
-line of its own, and the lines get mixed up.
+line of its own, and the lines get mixed up. On one of the photos it did better than ours,
+by two words.
 
 One of these photos, with the words that were read wrongly or left out in red. We took the
 one where the other tools came closest to their averages:
@@ -100,7 +104,8 @@ covers and headlines, here used for whole pages. Again every tool read them once
 Everybody is far worse here, ours too: these letters are made for a title of three
 words, and four of the eight typefaces cause nine in ten of our mistakes. (One of them,
 Palwan, has a fault of its own: it sets a stray mark two lines below some letters. We left
-it in, for all tools alike.) But the second look helps as much as we had hoped. Without
+it in, for all tools alike.) On one of these pictures another tool did better, by a
+word. The second look helps as we had hoped. Without
 it, the same reader gets 20.0% of these words wrong instead of 17.3%: it takes away one
 mistake in seven, on pages nobody had seen.
 
