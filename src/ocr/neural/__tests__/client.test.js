@@ -29,6 +29,7 @@ const box = (i) => ({ cx: 200, cy: 20 + i * 30, width: 360, height: 20, angle: 0
 const cut = (i) => ({ data: new Float32Array(4), width: 100 + i, height: 48, scale: 1, box: box(i) });
 const image = () => ({ data: new Uint8ClampedArray(16), width: 2, height: 2 });
 const lineText = (n) => 'ئابپتجچخدرزژسشغفقكگڭلمنھ'[n];
+const wordOf = (text) => ({ text, confidence: 0.9, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } });
 
 let client;
 beforeEach(async () => {
@@ -38,8 +39,9 @@ beforeEach(async () => {
     find: async () => ({ boxes: Array.from({ length: LINES }, (_, i) => box(i)), cuts: Array.from({ length: LINES }, (_, i) => cut(i)), whole: null }),
     read: async ({ cut: c }) => {
       await new Promise((resolve) => { setTimeout(resolve, 1); });
-      return [{ text: lineText(c.width - 100), confidence: 0.9, bbox: { x0: 0, y0: 0, x1: 1, y1: 1 } }];
+      return { words: [wordOf(lineText(c.width - 100))], seen: { line: c.width - 100 } };
     },
+    again: async () => null,
   };
   vi.stubGlobal('Worker', FakeWorker);
   vi.resetModules();
@@ -75,6 +77,21 @@ describe('readPage', () => {
   it('reads several pages at once', async () => {
     const pages = await Promise.all([1, 2, 3].map(() => client.readPage(image(), { workers: 2 })));
     expect(pages.map((p) => p.lines.length)).toEqual([LINES, LINES, LINES]);
+  });
+
+  it('has all lines of a page looked at again, before those of the next pages', async () => {
+    const pages = [];
+    let waiting = 0;
+    script.again = async ({ page }, worker) => {
+      pages.push(page.map(({ line }) => line));
+      // How many lines were read after this one was asked for, by the only worker there is?
+      waiting = Math.max(waiting, 2 * LINES - worker.seen.filter((type) => type === 'read').length);
+      return page.map(({ line }) => [wordOf(`${lineText(line)}ا`)]);
+    };
+    const results = await Promise.all([1, 2].map(() => client.readPage(image(), { workers: 1 })));
+    for (const { lines } of results) expect(lines.map((l) => l.text)).toEqual(Array.from({ length: LINES }, (_, i) => `${lineText(i)}ا`));
+    expect(pages).toEqual([1, 2].map(() => Array.from({ length: LINES }, (_, i) => i)));
+    expect(waiting).toBeGreaterThan(LINES / 2);
   });
 
   it('starts a single worker for a short text', async () => {

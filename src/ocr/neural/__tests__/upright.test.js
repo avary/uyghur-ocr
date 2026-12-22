@@ -74,7 +74,7 @@ describe('openPage', () => {
       read: vi.fn(async (cut) => {
         const turned = ((Math.round(-cut.box.angle / QUARTER) % 4) + 4) % 4;
         const onPage = cut.box.width > cut.box.height;
-        return [{ text: 'سالام', confidence: onPage && turned === turn ? sure : unsure, bbox: { x0: 0, x1: 9, y0: 0, y1: 9 } }];
+        return { words: [{ text: 'سالام', confidence: onPage && turned === turn ? sure : unsure, bbox: { x0: 0, x1: 9, y0: 0, y1: 9 } }], seen: null };
       }),
     };
   }
@@ -84,7 +84,7 @@ describe('openPage', () => {
     const page = await openPage(reader, image);
     expect(page).toMatchObject({ turn: 0, width: WIDTH, height: HEIGHT });
     expect(reader.read).toHaveBeenCalledTimes(1);
-    expect(page.found[0][0].text).toBe('سالام');
+    expect(page.found[0].words[0].text).toBe('سالام');
     expect(page.cuts).toHaveLength(level.length);
   });
 

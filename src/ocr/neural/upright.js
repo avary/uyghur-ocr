@@ -31,7 +31,7 @@ const isLine = (box) => length(box) >= LINE * Math.min(box.width, box.height);
  * @param {{data: Uint8ClampedArray, width: number, height: number}} image  RGBA
  * @returns {Promise<ReturnType<typeof cutPage> & {found: Array, turn: number, width: number, height: number}>}
  *   turn: how many quarters the picture was turned clockwise, and then its size;
- *   found: the words of the lines that have been read already
+ *   found: the lines that have been read already
  */
 export async function openPage(reader, image) {
   const boxes = await reader.find(image);
@@ -43,13 +43,13 @@ export async function openPage(reader, image) {
     // The usual case costs nothing: this line has to be read anyway.
     const longest = page.cuts.reduce((best, cut, i) => (cut.width > page.cuts[best].width ? i : best), 0);
     page.found[longest] = await reader.read(page.cuts[longest]);
-    if (confidenceOf(page.found[longest]) >= SURE) return page;
+    if (confidenceOf(page.found[longest].words) >= SURE) return page;
   }
   if (!lines.length) return page;
 
   const sure = async (quarters) => {
     const words = [];
-    for (const box of lines.slice(0, TRIES)) words.push(...await reader.read(cutLine(image, readTurned(box, quarters))));
+    for (const box of lines.slice(0, TRIES)) words.push(...(await reader.read(cutLine(image, readTurned(box, quarters)))).words);
     return confidenceOf(words);
   };
   const ways = onEnd ? [1, 3] : [2, 0];

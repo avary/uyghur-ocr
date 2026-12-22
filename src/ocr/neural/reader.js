@@ -16,6 +16,7 @@ import { findBoxes, isInside, joinPieces, outerBox, partOf } from './boxes';
 import { closerLook, columnGaps, inkOf, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
 import { cutAtGutters } from './gutters';
+import { habitsOf, scoresOf, traceOf } from './habits';
 import { median } from './level';
 import { readingOrder } from './order';
 
@@ -47,6 +48,14 @@ const MIN_CONFIDENCE = 0.4;
  */
 
 /**
+ * A line that has been read.
+ * @typedef {object} ReadLine
+ * @property {import('../types').OcrWord[]} words  in reading order; confidence 0..1
+ * @property {(import('./habits').SeenLine & {box: object, scale: number})|null} seen
+ *   for a second look; none without a word list
+ */
+
+/**
  * @param {object} options
  * @param {object} options.ort       onnxruntime (web or node)
  * @param {ArrayBuffer|Uint8Array} options.finder  the line finder, ONNX
@@ -67,6 +76,13 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
     }
     return started.get(model);
   };
+
+  /** Letters become words that know where they stand in the picture. */
+  const placed = (letters, { box, scale }) => toWords(toReadingOrder(letters)).map(({ text, confidence, from, to }) => ({
+    text,
+    confidence,
+    bbox: round(outerBox(partOf(box, from * STEP * scale, (to + 1) * STEP * scale))),
+  }));
 
   const run = async (model, { data, width, height }) => {
     const session = await start(model);
@@ -105,21 +121,28 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
     },
 
     /**
-     * The words of a line, in reading order, with where each stands in the picture.
+     * Read one line.
      * @param {LineCut} cut
-     * @returns {Promise<import('../types').OcrWord[]>}  confidence 0..1
+     * @returns {Promise<ReadLine>}
      */
     async read(cut) {
-      const scores = await run(lines, cut);
-      const steps = scores.dims[1];
-      const letters = spelling
-        ? likeliestLetters(scores.data, steps, classes, spelling)
-        : lettersSeen(scores.data, steps, classes);
-      return toWords(toReadingOrder(letters)).map(({ text, confidence, from, to }) => ({
-        text,
-        confidence,
-        bbox: round(outerBox(partOf(cut.box, from * STEP * cut.scale, (to + 1) * STEP * cut.scale))),
-      }));
+      const { data, dims: [, steps] } = await run(lines, cut);
+      if (!spelling) return { words: placed(lettersSeen(data, steps, classes), cut), seen: null };
+      const letters = likeliestLetters(data, steps, classes, spelling);
+      return { words: placed(letters, cut), seen: { letters, steps, trace: traceOf(data, steps), box: cut.box, scale: cut.scale } };
+    },
+
+    /**
+     * A second look at the lines of a page, now that all of them have been read
+     * once and show what is peculiar to its typeface.
+     * @param {Array<ReadLine['seen']>} page
+     * @returns {Promise<Array<import('../types').OcrWord[]>|null>}  the words of each line; null: as before
+     */
+    async again(page) {
+      const habits = habitsOf(page, classes, spelling);
+      return habits && page.map((line) => placed(
+        likeliestLetters(scoresOf(line, classes, habits.letters), line.steps, classes, spelling, { space: habits.space }), line,
+      ));
     },
 
     release: async () => {
@@ -166,14 +189,14 @@ export function cutPage(image, lines) {
 /**
  * Read the lines of a page and put it together.
  *
- * @param {ReturnType<typeof cutPage> & {found?: Array<import('../types').OcrWord[]>}} page
- *   `found`: the words of lines that have been read before
- * @param {(cut: LineCut) => Promise<import('../types').OcrWord[]>} read
- *   reads one line; called for all lines at once, so several workers can share them
+ * @param {ReturnType<typeof cutPage> & {found?: ReadLine[]}} page
+ *   `found`: lines that have been read before
+ * @param {{read: (cut: LineCut) => Promise<ReadLine>, again?: (page: Array<ReadLine['seen']>) => Promise<Array<import('../types').OcrWord[]>|null>}} reader
+ *   read: called for all lines at once, so several workers can share them
  * @param {{direction?: 'rtl'|'ltr', across?: boolean, onProgress?: (share: number) => void}} [options]
  *   direction, across: see readingOrder
  */
-export async function readLines({ boxes, cuts, whole, found: before = [] }, read, { onProgress, ...layout } = {}) {
+export async function readLines({ boxes, cuts, whole, found: before = [] }, { read, again }, { onProgress, ...layout } = {}) {
   const total = cuts.reduce((sum, cut) => sum + cut.width, 0) || 1;
   const found = Array.from(cuts, (_, i) => before[i]);
   let done = 0;
@@ -188,10 +211,12 @@ export async function readLines({ boxes, cuts, whole, found: before = [] }, read
   // One word cut out of a photo fills the picture to its edges, but the finder
   // needs white round a line. Then the picture itself is the line.
   if (whole) {
-    const words = await read(whole);
-    if (weight(words) > weight(found.flat())) return assemblePage([whole.box], [words], layout);
+    const { words } = await read(whole);
+    if (weight(words) > weight(found.flatMap((line) => line.words))) return assemblePage([whole.box], [words], layout);
   }
-  return assemblePage(boxes, ownWords(boxes, found), layout);
+  // What was read first will do if this goes wrong.
+  const better = again && found.length && found.every((line) => line.seen) ? await again(found.map((line) => line.seen)).catch(() => null) : null;
+  return assemblePage(boxes, ownWords(boxes, better ?? found.map((line) => line.words)), layout);
 }
 
 /**

@@ -243,3 +243,57 @@ describe('tall gutters', () => {
     expect(order.rows.map((r) => r.items)).toEqual([...inColumn(2), ...inColumn(1), ...inColumn(0)]);
   });
 });
+
+describe('a newspaper with narrow columns', () => {
+  /**
+   * Lines set to the full width, 30 from one to the next. A line is whole (0), not there (null),
+   * or torn by a wide space ([from, to]): the finder takes its halves for two lines, the left one a pixel lower.
+   */
+  const column = (name, x0, x1, lines, top = 40) => lines.flatMap((space, i) => {
+    if (space === null) return [];
+    const [from, to, height] = space || [x0, x0];
+    return [[to, x1, height], [x0, from]].filter(([left, right]) => right > left)
+      .map(([left, right, low], k) => ({ ...row([[left, right]], top + 30 * i + k, low && { height: low }), name: `${name}${i + 1}` }));
+  });
+  /** Column by column and line by line, the right half first. */
+  const inOrder = (page) => page.filter(({ name }, i) => page[i - 1]?.name !== name)
+    .map(({ name }) => page.filter((half) => half.name === name).map(() => name).join('+'));
+
+  it('has no gutter where the wide spaces of a few lines stand above each other', () => {
+    for (const spaces of [
+      [[76, 106], [85, 118], [117, 145], [117, 140], [81, 110], [104, 126]],
+      [[76, 106], [85, 118], [117, 145], null, [81, 110], null, [53, 83], [91, 114]],
+    ]) {
+      const page = [...column('a', 234, 454, [0, 0, 0, 0, 0, 0]), ...column('b', 0, 220, spaces)];
+      expect(text(page)).toEqual(inOrder(page));
+    }
+  });
+
+  it('... even if one of the lines is lower than the others, and its space seems wider', () => {
+    const page = [...column('a', 230, 450, [0, 0, 0, [390, 420], 0, 0]), ...column('b', 0, 220, [0, 0, 0, [150, 180], null, [110, 150, 11], [120, 150, 15]])];
+    expect(text(page)).toEqual(inOrder(page));
+  });
+
+  it('... and what stands beyond the next column does not count as beside it', () => {
+    const page = [
+      ...column('a', 468, 688, [0, 0, 0, 0, 0, 0]),
+      ...column('b', 234, 454, [0, null, null, 0, [340, 371], [321, 346, 14], 0]),
+      ...column('c', 0, 220, [0, [70, 95, 11], [114, 144], 0, 0, 0]),
+    ];
+    expect(text(page)).toEqual(inOrder(page));
+  });
+
+  it('is cut above and below what crosses a gutter, not in its row', () => {
+    const page = [
+      ...column('a', 468, 688, [0, [613, 639], null, [537, 566], null, null, [522, 550], [629, 658], [505, 534]]),
+      ...column('b', 234, 454, [[306, 328], 0, 0, 0, [290, 320], [234, 305]]),
+      ...column('c', 0, 220, [null, null, null, [145, 173], null, [150, 175], 0, 0, 0]),
+    ];
+    expect(text(page)).toEqual(inOrder(page));
+  });
+
+  it('has no headline where one column ends and the others go on beside it', () => {
+    const page = [...column('a', 470, 690, [0, 0, [520, 550]], 190), ...column('b', 230, 450, [0], 205), ...column('c', 0, 220, [0, 0], 220)];
+    expect(text(page)).toEqual(inOrder(page));
+  });
+});

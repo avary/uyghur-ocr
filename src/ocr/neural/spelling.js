@@ -26,6 +26,23 @@ const REACH = 5;
  * this power of it. */
 const FREQUENCY_POWER = 0.6;
 
+/**
+ * Endings, which do not stand alone behind a word: in 160,000 words of running
+ * text they did 122 times, most of them slips of the pen. The list has them all
+ * the same, from behind quotation marks, figures and Latin names, and counted as
+ * words they would earn the search something for every ending it cuts off.
+ */
+const ENDINGS = new Set((
+  'نىڭ نى غا قا گە كە دا دە تە تىن دىكى تىكى لىك لىق لۇق لۈك لار لەر مۇ دۇر لا چى چە دەك تەك غىچە گىچە '
+  + 'لارنىڭ لەرنىڭ لارنى لەرنى لارغا لەرگە لاردا لەردە لاردىن لەردىن لاردىكى لەردىكى لارمۇ لەرمۇ '
+  + 'لىرى لىرىنى لىرىنىڭ لىرىغا لىرىدىن لىرىدا لىرىدىكى لىرىمۇ سى سىنى سىنىڭ سىدۇر سىدە سىدا سىگە سىغا سىدىن '
+  + 'ى ىنى ىنىڭ ىدىن ىغا ىگە ىدە ىدا ىدىكى ىڭ ىم ىڭىز ڭىز مىز ىمىز لىقى لىكى لىقىنى لىكىنى لىققا لىككە '
+  + 'نىمۇ نىڭمۇ چىلىق چىلىك چىلار چۇ'
+).split(' '));
+
+/** These are words as well. */
+const WORDS_TOO = new Set(['دىن', 'تا']);
+
 /** A mark after a mark, a figure after a figure. */
 const OUTSIDE = { cost: null, state: EDGE };
 
@@ -64,11 +81,12 @@ export const isLetter = (character) => SYMBOL.has(character);
 
 /**
  * @param {string} tsv  "word<TAB>count" lines
- * @returns {{after: (state: number, letter: string) => {cost: number|null, state: number}, start: number, known: (word: string) => number}}
+ * @returns {{after: (state: number, letter: string) => {cost: number|null, state: number}, start: number, known: (word: string) => number, isEnding: (word: string) => boolean}}
  *   `after`: the cost (minus the logarithm of the likelihood) of a character
  *   after what `state` stands for, and the state behind it. The cost is null
  *   where spelling has nothing to say: between words, for numbers and marks.
- *   `known`: 1 for a word of the list, 0 for any other
+ *   `known`: 1 for a word of the list, 0 for any other, and for a mere ending.
+ *   `isEnding`: may it follow a figure or a Latin name without a space?
  */
 export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bits = 19 } = {}) {
   const table = new Table(bits);
@@ -79,12 +97,14 @@ export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bi
   for (const row of tsv.split('\n')) {
     const [word, count] = row.split('\t');
     if (!word) continue;
-    if (word.length > 1) words.add(word);
+    const isEnding = ENDINGS.has(word);
+    if (word.length > 1 && !isEnding) words.add(word);
     if (table.size > room) continue;
     const weight = Number(count) ** power || 1;
     const symbols = [EDGE];
     for (let i = word.length - 1; i >= 0; i--) symbols.push(SYMBOL.get(word[i]) ?? EDGE);
-    symbols.push(EDGE);
+    // No word begins where an ending does.
+    if (!isEnding) symbols.push(EDGE);
     table.add(EDGE, weight);
     for (let i = 1; i < symbols.length; i++) {
       single[symbols[i]] += weight;
@@ -124,6 +144,7 @@ export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bi
     start: EDGE,
     size: table.size,
     known: (word) => (words.has(word) ? 1 : 0),
+    isEnding: (word) => ENDINGS.has(word) || WORDS_TOO.has(word),
     after(state, letter) {
       const symbol = SYMBOL.get(letter) ?? EDGE;
       if (symbol === EDGE && state === EDGE) return OUTSIDE;

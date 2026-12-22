@@ -75,6 +75,14 @@ describe('toReadingOrder', () => {
     expect(read('25%')).toBe('25%');
   });
 
+  it('sees that a range was turned by a letter on the line above', () => {
+    expect(read('ڭىن )2003-1935')).toBe('1935-2003) نىڭ');
+    expect(read('ۇدىتاۋۇلوب %9-8')).toBe('8-9% بولۇۋاتىدۇ');
+    // Not a range, or in rising order already: as it stands.
+    expect(read('ىرىمون 5551-123')).toBe('5551-123 نومىرى');
+    expect(read('ۇدىتاۋۇلوب 8-9')).toBe('8-9 بولۇۋاتىدۇ');
+  });
+
   it('puts a percent sign inside the text after its number', () => {
     // Between Uyghur words the sign stands to the left of the number.
     expect(read('ەۋ %25 مالاس')).toBe('سالام 25% ۋە');

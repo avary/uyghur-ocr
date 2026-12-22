@@ -2,9 +2,9 @@
  * The page's way to the two networks: a few background workers with one queue
  * of work between them.
  *
- * A page is one task ("find the lines") followed by one task per line, so the
- * lines of a page, and of several pages read side by side, keep every worker
- * busy. Workers start when there is enough to do and stay for the next page.
+ * A page is one task ("find the lines") followed by one task per line and a last
+ * one for all of them, so the lines of a page, and of several pages read side by
+ * side, keep every worker busy. Workers start when there is enough to do and stay for the next page.
  * Nothing here has a fallback: when something fails `readPage` rejects, and the
  * caller reads the page with Tesseract instead (index.js).
  */
@@ -87,9 +87,10 @@ function next() {
   if (queue.length && !starting && (!pool.length || (pool.length < limit && queue.length >= WAITING_PER_WORKER * pool.length))) startWorker();
 }
 
-function ask(message, transfer) {
+/** @param {{first?: boolean}} [options]  first: before all that waits */
+function ask(message, transfer, { first = false } = {}) {
   return new Promise((resolve, reject) => {
-    queue.push({ message, transfer, resolve, reject });
+    queue[first ? 'unshift' : 'push']({ message, transfer, resolve, reject });
     next();
   });
 }
@@ -125,9 +126,12 @@ export async function readPage(image, { workers = workersFor(), onProgress, ...l
     loading.delete(tell);
   }
   onProgress?.(10, 'read');
-  const result = await readLines(page, (cut) => ask({ type: 'read', cut }, [cut.data.buffer]), {
-    ...layout, onProgress: (share) => onProgress?.(10 + 90 * share, 'read'),
-  });
+  const reader = {
+    read: (cut) => ask({ type: 'read', cut }, [cut.data.buffer]),
+    // It takes a moment only. The lines of the next pages can wait for it.
+    again: (lines) => ask({ type: 'again', page: lines }, [], { first: true }),
+  };
+  const result = await readLines(page, reader, { ...layout, onProgress: (share) => onProgress?.(10 + 90 * share, 'read') });
   return { ...result, turn: page.turn, imageSize: { width: page.width, height: page.height } };
 }
 

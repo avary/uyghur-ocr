@@ -196,8 +196,10 @@ describe('createReader', () => {
     const image = page(320, 64, [{ x0: 40, x1: 280, cy: 34, tall: 8 }]);
     const boxes = await reader.find(image);
     expect(boxes).toHaveLength(1);
-    const words = await reader.read(cutLine(image, boxes[0]));
+    const { words, seen } = await reader.read(cutLine(image, boxes[0]));
     expect(words.map((w) => w.text)).toEqual(['ا', 'ب']);
+    // Without a word list there is nothing to learn from a page.
+    expect(seen).toBeNull();
     expect(words[0].bbox.x0).toBeGreaterThan(words[1].bbox.x0);
     expect(assemblePage(boxes, [words]).text).toBe('ا ب');
     await reader.release();
@@ -242,7 +244,7 @@ describe('createReader', () => {
 
   it('reads the picture itself as one line when the finder sees nothing', async () => {
     const reader = createReader({ ort: fakeRuntime([0, 1, 1, 2]), finder: 'finder', lines: 'lines', classes: ['', 'ب', 'ا', ' '] });
-    const result = await readLines(cutPage(page(200, 50, [{ x0: 10, x1: 190, cy: 25 }]), []), reader.read);
+    const result = await readLines(cutPage(page(200, 50, [{ x0: 10, x1: 190, cy: 25 }]), []), reader);
     expect(result.text).toBe('اب');
     expect(result.lines[0].bbox).toEqual({ x0: 0, y0: 0, x1: 200, y1: 50 });
   });
@@ -255,10 +257,11 @@ describe('readLines', () => {
   it('hands out the longest lines first and reports how far it is', async () => {
     const widths = [];
     const shares = [];
-    const result = await readLines(cutPage(image, boxes), async (cut) => {
+    const read = async (cut) => {
       widths.push(cut.width);
-      return [word(cut.box.cy < 50 ? 'بىر' : 'ئىككى', 300, 380)];
-    }, { onProgress: (share) => shares.push(share) });
+      return { words: [word(cut.box.cy < 50 ? 'بىر' : 'ئىككى', 300, 380)], seen: null };
+    };
+    const result = await readLines(cutPage(image, boxes), { read }, { onProgress: (share) => shares.push(share) });
     expect(result.text).toBe('بىر\nئىككى');
     expect(widths).toEqual([...widths].sort((a, b) => b - a));
     expect(shares.at(-1)).toBeCloseTo(1);
@@ -268,8 +271,8 @@ describe('readLines', () => {
     const wide = page(400, 60, [{ x0: 40, x1: 360, cy: 30 }]);
     const cut = cutPage(wide, [box(40, 360, 30)]);
     expect(cut.whole).not.toBeNull();
-    const read = async (line) => [word(line === cut.whole ? 'ۋۋۋۋۋ' : 'سالام', 40, 360, line === cut.whole ? 0.5 : 0.95)];
-    expect((await readLines(cut, read)).text).toBe('سالام');
+    const read = async (line) => ({ words: [word(line === cut.whole ? 'ۋۋۋۋۋ' : 'سالام', 40, 360, line === cut.whole ? 0.5 : 0.95)], seen: null });
+    expect((await readLines(cut, { read })).text).toBe('سالام');
   });
 
   it('does not try the whole picture for a page of several lines', () => {
@@ -277,6 +280,21 @@ describe('readLines', () => {
   });
 
   it('fails when a line cannot be read, so that the caller can use another way', async () => {
-    await expect(readLines(cutPage(image, boxes), async () => { throw new Error('out of memory'); })).rejects.toThrow('out of memory');
+    const read = async () => { throw new Error('out of memory'); };
+    await expect(readLines(cutPage(image, boxes), { read })).rejects.toThrow('out of memory');
+  });
+
+  it('looks at the lines a second time when it has seen them all', async () => {
+    const read = async (cut) => ({ words: [word(cut.box.cy < 50 ? 'بىر' : 'ئىككى', 300, 380)], seen: cut.box.cy });
+    const twice = async (again) => (await readLines({ ...cutPage(image, boxes), found: [await read({ box: { cy: 40 } })] }, { read, again })).text;
+    const pages = [];
+    expect(await twice(async (page) => { pages.push(page); return page.map((cy) => [word(cy < 50 ? 'ئۈچ' : 'تۆت', 300, 380)]); })).toBe('ئۈچ\nتۆت');
+    expect(pages).toEqual([[40, 70]]);
+    // Nothing to learn, or something wrong: what was read first stays.
+    expect(await twice(async () => null)).toBe('بىر\nئىككى');
+    expect(await twice(async () => { throw new Error('out of memory'); })).toBe('بىر\nئىككى');
+    // A line without what the network saw in it: no second look.
+    const blind = async (cut) => ({ ...await read(cut), seen: null });
+    expect((await readLines(cutPage(image, boxes), { read: blind, again: async () => { throw new Error('asked'); } })).text).toBe('بىر\nئىككى');
   });
 });

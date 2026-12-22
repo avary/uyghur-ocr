@@ -37,7 +37,7 @@ export function createLineReader({ lines = inPublic('models', LINE_READER), lett
     return last;
   };
   return {
-    read: async (image) => readLines(await openPage(reader, image), inTurn),
+    read: async (image) => readLines(await openPage(reader, image), { read: inTurn, again: reader.again }),
     release: reader.release,
   };
 }

@@ -69,6 +69,13 @@ const LEFT_TO_RIGHT = new RegExp(`${LATIN}|${NUMBER}`, 'g');
 const LEADING_NUMBER = /[0-9]+(?:[-.,:/،+][0-9]+)*%?$/;
 const LATIN_END = new RegExp(`[A-Za-z]${BETWEEN}$`);
 
+/** Unless the line goes on from the one above: then a letter there has turned it.
+ * "2003-1935" is such a line; years, pages and grades are given in rising order. */
+const isTurned = (lead) => {
+  const [, first, second] = /^([0-9]+)-([0-9]+)$/.exec(lead) ?? [];
+  return first?.length === second?.length && first > second;
+};
+
 /** A line without a Uyghur letter, unless it begins with the mark that ends the line above. */
 const ALL_LATIN = /^(?![.,:;!?،؛؟])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]*$/;
 
@@ -89,7 +96,8 @@ export function toReadingOrder(items) {
   const text = items.map((i) => i.text).join('');
   if (text.length !== items.length) return [...items].reverse();
   if (ALL_LATIN.test(text)) return items.map(asLatin);
-  const lead = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');
+  const found = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');
+  const lead = isTurned(found) ? '' : found;
   const end = text.length - lead.length;
   const units = [];
   let at = 0;

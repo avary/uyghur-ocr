@@ -4,7 +4,8 @@
  * Messages, each answered with {id, result} or {id, error}:
  *   {id, type: 'start'}        load the runtime and the models; {id, progress} on the way
  *   {id, type: 'find', image}  the lines of a picture, cut out (openPage in upright.js)
- *   {id, type: 'read', cut}    the words of one line
+ *   {id, type: 'read', cut}    one line read
+ *   {id, type: 'again', page}  a second look at all of them, for what is peculiar to the typeface
  *
  * `image` is {data, width, height}, RGBA. The cuts go back to the page, which
  * hands them out to whichever worker is free: only one of them ever holds the
@@ -70,6 +71,7 @@ const tasks = {
   },
   find: async ({ image }) => openPage(await reader, image),
   read: async ({ cut }) => (await reader).read(cut),
+  again: async ({ page }) => (await reader).again(page),
 };
 
 self.onmessage = async ({ data }) => {

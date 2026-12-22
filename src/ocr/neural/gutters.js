@@ -44,7 +44,7 @@ const MIN_GUTTER = 0.6;
  * ... and wider where few rows stand beside it (rows: line heights). In lines set
  * to the full width of a column, two wide spaces are easily one above the other.
  */
-const SHORT_GUTTER = { 2: 2.5, 3: 2, 4: 1.2 };
+const SHORT_GUTTER = { 2: 2.5, 3: 2, 4: 1.5, 5: 1.2 };
 
 /**
  * ... or as narrow as this, if it runs through so many rows (rows, line heights),
@@ -68,6 +68,9 @@ const TOUCHES = 0.1;
  * share of its length: its box was drawn badly. One that goes further crosses it. */
 const STICKS_OUT = 0.8;
 const STICKS_OUT_SHARE = 0.25;
+
+/** Pieces of the line that crosses it lie no further from its middle than this many line heights. */
+const ON_ITS_ROW = 0.3;
 
 /** Rows on each side of a gutter. */
 const MIN_ROWS = 2;
@@ -110,6 +113,9 @@ const ROWS_TO_TELL = 5;
 
 /** A headline has more white above and below than there is between lines: this many times the usual distance. */
 const FREE = 1.25;
+
+/** Text that goes on beside a line leaves less white there than so many times the usual distance. */
+const GOES_ON_BY = 1.75;
 
 /** Where it was found word by word, the words are no further from each other than this many line heights. */
 const WORD_SPACE = 1;
@@ -186,6 +192,13 @@ export function wordBefore(words, at) {
   }
   return best;
 }
+
+/** From each line down to the next one under it. */
+const steps = (lines) => lines.flatMap((line, i) => {
+  const next = lines.slice(i + 1).find((other) => other.y - line.y > SAME_ROW * line.height
+    && Math.min(other.x1, line.x1) > Math.max(other.x0, line.x0));
+  return next ? [next.y - line.y] : [];
+});
 
 /** Follow the white up and down from word `start`, narrowing it to what the others leave free. */
 export function followWhite(words, start, space, least) {
@@ -344,11 +357,17 @@ export function findGutters(lines, tall, sure = []) {
     const same = tall.filter((g) => overlap(g.strip, strip) > 0);
     if (same.some((g) => g.isText)) return true;
     if (same.some((g) => g.top <= bottom && g.bottom >= top)) return false;
-    if (rows >= ROWS_TO_TELL) return judge(lines, gutter, wide).isText;
+    if (rows >= ROWS_TO_TELL) return isWide(gutter) && judge(lines, gutter, wide).isText;
     return [first, second].every((side) => typicalLength(side) >= MIN_COLUMN && !isTable(side))
       && (isWide(gutter) || sure.some((g) => overlap(g.strip, strip) > 0));
   });
 }
+
+/** Does the first strip run between the second and this line? */
+const isBetween = (strip, other, line) => {
+  const middle = (strip.from + strip.to) / 2;
+  return (middleOf(line) > middle) === (middle > other.from);
+};
 
 /** The nearest line that ends before `line` begins, on about the same row. */
 function neighbour(lines, line) {
@@ -392,6 +411,10 @@ function followGutter(lines, start, from, to, tall) {
   let top = walk(-1);
   let bottom = walk(1);
   const crossed = [top - 1, bottom + 1].filter((at) => lines[at]);
+  // The row of what crosses it is no longer beside it, though a piece of that may be.
+  const [upper, lower] = [lines[top - 1], lines[bottom + 1]];
+  while (upper && top < bottom && lines[top].y - upper.y <= ON_ITS_ROW * upper.height) top += 1;
+  while (lower && bottom > top && lower.y - lines[bottom].y <= ON_ITS_ROW * lower.height) bottom -= 1;
   const middle = (strip.from + strip.to) / 2;
   const isFirst = (line) => middleOf(line) > middle;
   // The gutter lasts as long as there are lines on both sides of it.
@@ -408,17 +431,21 @@ function followGutter(lines, start, from, to, tall) {
   const beside = lines.slice(top, bottom + 1);
   const first = beside.filter(isFirst);
   const second = beside.filter((l) => !isFirst(l));
-  const rows = Math.min(rowsOf(first).length, rowsOf(second).length);
+  if (!first.length || !second.length) return null;
+  const reaches = { top: Math.max(first[0].y, second[0].y), bottom: Math.min(first[first.length - 1].y, second[second.length - 1].y) };
+  // What stands beyond the next column does not count, nor what sticks out over the white.
+  const others = tall.filter((g) => g.isText && overlap(g.strip, strip) <= 0 && textBetween(beside, { strip, ...reaches }, g.strip) >= SOME);
+  const isNext = (line) => overlap({ from: line.x0, to: line.x1 }, strip) <= 0 && !others.some((g) => passes(g, line) && isBetween(g.strip, strip, line));
+  const rows = Math.min(...[first, second].map((side) => rowsOf(side.filter(isNext)).length));
   if (rows < MIN_ROWS) return null;
-  const wide = (strip.to - strip.from) / lines[start].height;
+  const wide = (strip.to - strip.from) / median(beside.map((line) => line.height));
   return {
     rows,
     width: wide,
     strip,
     size: rows + wide / 1e4,
     crossed,
-    top: Math.max(first[0].y, second[0].y),
-    bottom: Math.min(first[first.length - 1].y, second[second.length - 1].y),
+    ...reaches,
     above: lines.slice(0, top),
     first,
     second,
@@ -444,6 +471,22 @@ export function liesAcross({ x0, x1 }, { strip }, tall) {
   return !inside.length || inside.some((g) => overlap(g.strip, { from: x0, to: x1 }) > 0);
 }
 
+/**
+ * Is this only a line of one column, while the text goes on in another? There it leaves
+ * more white than usual where a headline stands beside it.
+ * @param {LevelLine} line
+ * @param {Gutter[]} gutters  all there are
+ */
+export function goesOnBeside({ x0, x1, y }, gutters) {
+  return gutters.some(({ strip, first, second }) => {
+    let other = null;
+    if (x0 >= strip.to) other = second;
+    else if (x1 <= strip.from) other = first;
+    const below = other?.findIndex((line) => line.y > y) ?? 0;
+    return below > 0 && other[below].y - other[below - 1].y < GOES_ON_BY * median(steps(other));
+  });
+}
+
 /** Is there nothing beside this line, from edge to edge? */
 export function standsAlone(lines, at) {
   const { y, height } = lines[at];
@@ -459,12 +502,7 @@ export function standsAlone(lines, at) {
  * @returns {Array<{from: number, to: number}>}  which of the lines, `to` not included: one, or several words next to each other
  */
 export function headlineRows(lines, tall) {
-  const steps = lines.flatMap((line, i) => {
-    const next = lines.slice(i + 1).find((other) => other.y - line.y > SAME_ROW * line.height
-      && Math.min(other.x1, line.x1) > Math.max(other.x0, line.x0));
-    return next ? [next.y - line.y] : [];
-  });
-  const least = FREE * median(steps);
+  const least = FREE * median(steps(lines));
   const longest = (row) => row.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a));
   const isFree = ({ from, to, row }) => {
     const { y } = longest(row);

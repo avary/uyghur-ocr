@@ -50,6 +50,16 @@ describe('createSpelling', () => {
     expect(spelling.known('')).toBe(0);
   });
 
+  it('does not take an ending in the list for a word', () => {
+    // From behind quotation marks and figures: «كىتاب»لار, 5دىن.
+    const model = createSpelling(`${LIST}\nلار\t900\nنىڭ\t900\nدىن\t90`, { bits: 12 });
+    expect(['لار', 'نىڭ', 'دىن', 'گۈل'].map(model.known)).toEqual([0, 0, 1, 1]);
+    expect(['لار', 'نىڭ', 'دىن', 'گۈل'].map(model.isEnding)).toEqual([true, true, true, false]);
+    // It still teaches how words end, but not that one begins there.
+    const { state } = [...'لار'].reverse().reduce(({ state: at }, letter) => model.after(at, letter), { state: model.start });
+    expect(Math.exp(-model.after(state, ' ').cost)).toBeLessThan(0.05);
+  });
+
   it('survives an empty or broken list', () => {
     const empty = createSpelling('', { bits: 8 });
     expect(costOf('كىتاب', empty)).toBeGreaterThan(0);
@@ -60,15 +70,15 @@ describe('createSpelling', () => {
 describe('likeliestLetters', () => {
   const classes = ['', 'ك', 'گ', 'ۈ', 'ۇ', 'ل', 'ن', ' ', '.'];
   /** Scores from a list of {class: chance}; the rest goes to "nothing new". */
-  function line(steps) {
-    const scores = new Float32Array(steps.length * classes.length);
+  function line(steps, letters = classes) {
+    const scores = new Float32Array(steps.length * letters.length);
     steps.forEach((step, t) => {
       let rest = 1;
       for (const [letter, chance] of Object.entries(step)) {
-        scores[t * classes.length + classes.indexOf(letter)] = chance;
+        scores[t * letters.length + letters.indexOf(letter)] = chance;
         rest -= chance;
       }
-      scores[t * classes.length] += Math.max(0, rest);
+      scores[t * letters.length] += Math.max(0, rest);
     });
     return scores;
   }
@@ -105,10 +115,54 @@ describe('likeliestLetters', () => {
   it('does not cut a word where the picture shows no gap', () => {
     // Two words of the list written together, as in a compound that is not in it.
     const gul = [{ ل: 0.99 }, { ۈ: 0.99 }, { گ: 0.98 }];
-    const steps = [...gul, { ' ': 0.03 }, ...gul];
+    const steps = [...gul, { ' ': 0.005 }, ...gul];
     expect(read(steps)).toBe('لۈگلۈگ');
     expect(read(steps, { minSpace: 0.001, space: 1.8, weight: 0.8, wordBonus: 3 })).toBe('لۈگ لۈگ');
     expect(read([...gul, { ' ': 0.6 }, ...gul])).toBe('لۈگ لۈگ');
+  });
+
+  it('knows where a letter ends, also when the next word begins with the same one', () => {
+    const lam = { ل: 0.99 };
+    const steps = [{ ل: 0.9 }, lam, { ل: 0.7 }, {}, { ' ': 0.98 }, {}, lam, { ۈ: 0.99 }, { گ: 0.98 }];
+    expect(likeliestLetters(line(steps), steps.length, classes, spelling).map(({ text, from, to }) => [text, from, to]))
+      .toEqual([['ل', 0, 2], [' ', 4, 4], ['ل', 6, 6], ['ۈ', 7, 7], ['گ', 8, 8]]);
+  });
+
+  it('takes the white for more or less of a space, as the typeface has it', () => {
+    const letters = ['', 'خ', 'ژ', 'ف', ' '];
+    const readWith = (chance, space) => {
+      const steps = [{ خ: 0.99 }, { ژ: 0.99 }, { ' ': chance }, { ف: 0.99 }, { خ: 0.99 }];
+      return likeliestLetters(line(steps, letters), steps.length, letters, spelling, { space }).map((l) => l.text).join('');
+    };
+    expect([-3, 0, 3].map((space) => readWith(0.95, space))).toEqual(['خژفخ', 'خژ فخ', 'خژ فخ']);
+    expect([-3, 0, 3].map((space) => readWith(0.2, space))).toEqual(['خژفخ', 'خژفخ', 'خژ فخ']);
+    expect(readWith(0, 9)).toBe('خژفخ');
+  });
+
+  it('does not cut an ending off its word', () => {
+    // «گۈل|نىڭ», which is in no list, with a gap that might be a space.
+    const letters = ['', 'ڭ', 'ى', 'ن', 'ل', 'ۈ', 'گ', ' '];
+    const model = createSpelling(`${LIST}\nنىڭ\t900\nكۆلنىڭ\t20\nمەكتەپنىڭ\t20`, { bits: 12 });
+    const readWith = (chance) => likeliestLetters(
+      line([{ ڭ: 0.99 }, { ى: 0.99 }, { ن: 0.99 }, { ' ': chance }, { ل: 0.99 }, { ۈ: 0.99 }, { گ: 0.98 }], letters), 7, letters, model,
+    ).map((l) => l.text).join('');
+    expect(readWith(0.9)).toBe('ڭىنلۈگ');
+    expect(readWith(0.99)).toBe('ڭىن لۈگ');
+  });
+
+  it('keeps figures and Latin letters apart from Uyghur words, but not from endings', () => {
+    const letters = ['', 'ل', 'ۈ', 'گ', 'ڭ', 'ى', 'ن', 'ە', '5', 'a', ' '];
+    const readAs = (steps) => likeliestLetters(line(steps, letters), steps.length, letters, spelling).map((l) => l.text).join('');
+    const gul = [{ ل: 0.99 }, { ۈ: 0.99 }, { گ: 0.98 }];
+    const nig = [{ ڭ: 0.99 }, { ى: 0.99 }, { ن: 0.99 }];
+    expect(readAs([...gul, { ' ': 0.5 }, { 5: 0.99 }])).toBe('لۈگ 5');
+    expect(readAs([{ 5: 0.99 }, { ' ': 0.2 }, ...gul])).toBe('5 لۈگ');
+    expect(readAs([...nig, { ' ': 0.5 }, { 5: 0.99 }])).toBe('ڭىن5');
+    // A Latin letter in the middle of a word is a slip of the network.
+    expect(readAs([{ ل: 0.99 }, { a: 0.9, ە: 0.09 }, { گ: 0.98 }])).toBe('لەگ');
+    expect(readAs([{ a: 0.99 }, { a: 0.02 }, { ' ': 0.9 }, ...gul])).toBe('a لۈگ');
+    // Where the picture leaves no doubt they stay together.
+    expect(readAs([...gul, { 5: 0.99 }])).toBe('لۈگ5');
   });
 
   it('sees through a gap inside a word it knows', () => {

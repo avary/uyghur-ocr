@@ -21,16 +21,31 @@ const SPELLING = 0.3;
  * this the search would leave out letters it can hardly see. */
 const LETTER = 1.8;
 
-/** A space earns nothing. In many typefaces the gap after a letter that does not
- * join is as wide as a space, and each half of a word cut there may be a word. */
+/** A space earns nothing, unless the typeface has shown that it sets its spaces
+ * narrower or wider than others do (habits.js). In many the gap after a letter that
+ * does not join is as wide as a space, and each half of a word cut there may be a word. */
 const SPACE = 0;
 
-/** Spelling may take a space away, but not put one where the picture shows none:
- * it would cut up every name and compound that is not in the list. */
-const MIN_SPACE = 0.05;
+/** Spelling may take a space away, but not put one where the picture shows none: it would
+ * cut up every name and compound that is not in the list. Where the typeface sets narrow
+ * spaces, a trace of one is enough: the more a space earns, the less has to be seen of it. */
+const MIN_SPACE = 0.03;
 
 /** What a known word earns once it is complete. */
 const WORD = 2;
+
+/** What it costs to cut an ending off its word. */
+const CUT_ENDING = 2;
+
+/** What it costs to write a Uyghur letter and a figure or a Latin letter together. There is a
+ * space or a hyphen between them, except before an ending. */
+const TOGETHER = { figure: 2, latin: 4 };
+
+const kindOf = (character) => {
+  if (isLetter(character)) return 'letter';
+  if (/[0-9]/.test(character)) return 'figure';
+  return /[A-Za-z]/.test(character) ? 'latin' : 'other';
+};
 
 /**
  * @param {Float32Array} scores  probabilities, step after step
@@ -40,18 +55,23 @@ const WORD = 2;
  * @returns {import('./decode').SeenLetter[]}  left to right
  */
 export function likeliestLetters(scores, steps, classes, spelling, {
-  width = WIDTH, weight = SPELLING, bonus = LETTER, space = SPACE, wordBonus = WORD, minChance = MIN_CHANCE, minSpace = MIN_SPACE,
+  width = WIDTH, weight = SPELLING, bonus = LETTER, space = SPACE, wordBonus = WORD, minChance = MIN_CHANCE,
+  minSpace = Math.max(minChance, MIN_SPACE * Math.min(1, Math.exp(-space))),
 } = {}) {
   const count = scores.length / steps;
-  // What spelling says to one more character after a reading.
-  const extraFor = (node, cost, character) => {
-    if (cost === null) return 0;
-    const extra = (character === ' ' ? space : bonus) - weight * cost;
-    return isLetter(character) ? extra : extra + wordBonus * spelling.known(lastWord(node, classes));
+  const kinds = classes.map(kindOf);
+  // What spelling says to one more character after a reading, or to the end of the line.
+  // `word`: the one that is complete now.
+  const extraFor = (node, cost, c, word) => {
+    const extra = cost === null ? 0 : (classes[c] === ' ' ? space : bonus) - weight * cost;
+    if (kinds[c] === 'letter') return extra - (TOGETHER[kinds[node.type]] ?? 0) - (node.isCut ? CUT_ENDING : 0);
+    if (!word) return extra;
+    return extra + wordBonus * spelling.known(word) - (spelling.isEnding(word) ? 0 : TOGETHER[kinds[c]] ?? 0);
   };
   // A reading is the chain of its letters. `blank` and `letter` are the chances
-  // of all ways to it that end in "nothing new" and in its last letter.
-  const root = { parent: null, type: 0, state: spelling.start, extra: 0, next: new Map(), from: 0, to: 0, peak: 0, blank: 1, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
+  // of all ways to it that end in "nothing new" and in its last letter. `isCut`:
+  // it ends in a space, with a mere ending on the left of it.
+  const root = { parent: null, type: 0, state: spelling.start, extra: 0, isCut: false, next: new Map(), from: 0, to: 0, peak: 0, blank: 1, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
   let beam = [root];
 
   for (let step = 0; step < steps; step++) {
@@ -77,14 +97,19 @@ export function likeliestLetters(scores, steps, classes, spelling, {
         const chance = scores[offset + c];
         if (c === node.type) {
           node.newLetter += chance * node.letter;
-          if (chance > node.peak) node.peak = chance;
-          if (chance > 0.5 * node.peak) node.to = step;
+          // The letter goes on. After "nothing new" it would be the same one again.
+          if (node.letter > node.blank) {
+            if (chance > node.peak) node.peak = chance;
+            if (chance > 0.5 * node.peak) node.to = step;
+          }
           if (!node.blank) continue;
         }
         let child = node.next.get(c);
         if (!child) {
           const { cost, state } = spelling.after(node.state, classes[c]);
-          child = { parent: node, type: c, state, extra: node.extra + extraFor(node, cost, classes[c]), next: new Map(), from: step, to: step, peak: 0, blank: 0, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
+          const word = kinds[c] === 'letter' ? '' : lastWord(node, classes);
+          const isCut = classes[c] === ' ' && spelling.isEnding(word) && !spelling.known(word);
+          child = { parent: node, type: c, state, extra: node.extra + extraFor(node, cost, c, word), isCut, next: new Map(), from: step, to: step, peak: 0, blank: 0, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
           node.next.set(c, child);
         }
         if (chance > child.peak) {
@@ -113,7 +138,7 @@ export function likeliestLetters(scores, steps, classes, spelling, {
   let high = -Infinity;
   for (const node of beam) {
     const { cost } = spelling.after(node.state, ' ');
-    const rank = node.rank + extraFor(node, cost, '\n');
+    const rank = node.rank + extraFor(node, cost, -1, lastWord(node, classes));
     if (rank > high) { high = rank; winner = node; }
   }
   const letters = [];

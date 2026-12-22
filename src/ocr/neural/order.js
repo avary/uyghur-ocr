@@ -18,7 +18,7 @@
  * Pure geometry, tested with drawn pages.
  */
 import { cellsOf } from './cells';
-import { findGutters, headlineRows, liesAcross, standsAlone, tallGutters } from './gutters';
+import { findGutters, goesOnBeside, headlineRows, liesAcross, standsAlone, tallGutters } from './gutters';
 import { layOut, median, SAME_ROW } from './level';
 import { tablesOf } from './tables';
 
@@ -72,7 +72,8 @@ function split(lines, page) {
   const goesOn = (side, { y }) => side[0].y < y && side[side.length - 1].y > y;
   const headlines = [
     ...headlineRows(lines, page.tall).filter(({ from }) => gutters.some(({ first, second }) => goesOn(first, lines[from]) && goesOn(second, lines[from]))),
-    ...gutters.flatMap((gutter) => gutter.crossed.filter((at) => standsAlone(lines, at) && liesAcross(lines[at], gutter, page.tall)))
+    ...gutters.flatMap((gutter) => gutter.crossed.filter((at) => standsAlone(lines, at) && liesAcross(lines[at], gutter, page.tall)
+      && !goesOnBeside(lines[at], gutters)))
       .map((at) => ({ from: at, to: at + 1 })),
   ].sort((a, b) => a.from - b.from || b.to - a.to).filter(({ from }, i, all) => !i || from >= all[i - 1].to);
   if (headlines.length) {
