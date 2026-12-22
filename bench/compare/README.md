@@ -32,8 +32,9 @@ The 24 photos of an open book show the stories of the first three sets, so run
 `camera.py` on those three folders.
 
 The fifth set is of another kind: everyday papers, from an advert to a manual. Their
-texts are in `papers/`. They were written for this test by a language model that had not been
-told anything about the tools, and everything in them is made up.
+texts are in `papers/`. They were written for this test by a language model that had not
+been told anything about the tools. Everything in them is made up, and the telephone
+numbers are ones that nobody can have.
 
 ```sh
 node bench/compare/make-papers.mjs /path/to/fonts bench/compare/work5
