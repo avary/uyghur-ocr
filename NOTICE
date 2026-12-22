@@ -6,6 +6,10 @@ Third-party material included here keeps its own license:
   from Uyghur Wikipedia (https://ug.wikipedia.org), licensed CC BY-SA 4.0 by
   Wikipedia contributors. See the ATTRIBUTION.txt file next to each.
 - public/fonts/ALKATIP Gezit.ttf is distributed under its author's terms.
+- public/models/line-finder-202612.onnx and uyghur-line-202612.onnx are two
+  networks by the PaddleOCR team (Apache License 2.0). The second was changed:
+  taught Uyghur for this project. See public/models/ATTRIBUTION.txt and
+  public/models/LICENSE-APACHE-2.0.txt.
 - public/models/uyghur202612.traineddata.gz is gheyret's Uyghur model from
   https://github.com/gheyret/UyghurOCR (MIT), trained further for this project.
   See public/models/ATTRIBUTION.txt.
