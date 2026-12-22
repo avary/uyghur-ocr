@@ -20,6 +20,7 @@
     "build:lexicon": "vite-node scripts/build-lexicon.mjs --",
     "clean:lexicon": "node scripts/clean-lexicon.mjs",
     "eval:autocorrect": "vite-node scripts/eval-autocorrect.mjs --",
+    "add:pages": "node scripts/add-real-pages.mjs",
     "dataset": "vite-node scripts/make-dataset.mjs --"
   },
   "dependencies": {
