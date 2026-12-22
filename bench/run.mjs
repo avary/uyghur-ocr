@@ -126,7 +126,7 @@ const ratio = (a, b) => (b ? a / b : 0);
 const samples = GT_DIR ? groundTruthSamples(resolve(GT_DIR)) : await syntheticSamples();
 console.log(`\n${samples.length} samples (${GT_DIR ? `ground truth from ${GT_DIR}` : `${PAGES} synthetic pages × ${CONDITIONS.join('/')}`})`);
 
-// Reads with the app's two models. --model FILE reads with that traineddata
+// Reads with the app's model. --model FILE reads with that traineddata
 // file alone and --stock with Tesseract's own, to compare.
 const MODEL = opt('model', null);
 const cachePath = MODEL ? mkdtempSync(join(tmpdir(), 'uig-model-')) : join(ROOT, 'bench/.cache');

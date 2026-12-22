@@ -116,9 +116,9 @@ function createHolder(language) {
   holder.ready = (models === language
     ? startWorker(language, options)
     : startWorker(models, { ...options, langPath }).catch((error) => {
-      // The pair did not start (no download, too little memory): read with
-      // the standard model alone, as before there were two.
-      console.warn('Reading with the standard Uyghur model only:', error);
+      // Our model did not start (no download, for example): read with
+      // Tesseract's standard one.
+      console.warn('Reading with the standard Uyghur model instead:', error);
       return startWorker(language, options);
     })
   ).then((worker) => { holder.worker = worker; });

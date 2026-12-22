@@ -18,7 +18,7 @@ npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png
   lexicon build, so the lexicon has never seen benchmark text.
 - **Images**: rendered in Chromium with the app's bundled font (ALKATIP Gezit),
   `clean`, or `degraded` (blur, reduced contrast, 0.6° rotation, JPEG q55).
-- **OCR**: tesseract.js with the `uig` LSTM model, as in the app.
+- **OCR**: tesseract.js with the app's model.
 - **Metrics**: CER/WER with unit-cost Levenshtein after safe normalisation
   (whitespace and line breaks ignored). For the correction engine, OCR words
   are aligned to reference words; *recall* = wrong words flagged, *precision* =
@@ -32,39 +32,42 @@ text so any surprising number can be traced.
 ## Current results
 
 `npm run bench -- --pages 20 --lexicon wiki`, 2026-12-22, with skipped-line
-recovery. `--stock` reads with Tesseract's `uig` model alone, as the app did
-before it had two models; `--model FILE` reads with any other traineddata file.
+recovery. `--stock` reads with Tesseract's `uig` model alone; `--model FILE` reads
+with any other traineddata file.
 
 | models | condition | CER | WER | recall | precision | top-1 | top-5 |
 |---|---|---|---|---|---|---|---|
-| `ukij` + `uig` (the app) | clean | 0.5% | 1.4% | 55.6% | 18.9% | 33.3% | 50.0% |
-| `ukij` + `uig` (the app) | degraded | 1.2% | 2.5% | 54.2% | 24.1% | 37.5% | 41.7% |
+| **ours (the app)** | clean | 0.3% | 1.3% | 100.0% | 27.6% | 50.0% | 75.0% |
+| **ours (the app)** | degraded | 1.3% | 3.0% | 62.9% | 34.4% | 42.9% | 51.4% |
+| `ukij` + `uig` (before) | clean | 0.5% | 1.4% | 55.6% | 18.9% | 33.3% | 50.0% |
+| `ukij` + `uig` (before) | degraded | 1.2% | 2.5% | 54.2% | 24.1% | 37.5% | 41.7% |
 | `uig` alone | clean | 1.6% | 7.3% | 84.7% | 75.5% | 71.0% | 77.1% |
 | `uig` alone | degraded | 2.1% | 7.6% | 87.9% | 73.6% | 71.8% | 79.0% |
 
-Since this run the texts are compared as the app shows them (› put back to ،, no
-space before a comma or full stop), so CER is lower than in older tables.
+So few words are wrong now (16 and 35) that recall and suggestions are rough.
+Texts are compared as the app shows them (› put back to ،, no space before a
+comma or full stop), so CER is lower than in older tables. In the whole app
+(`npm run eval:autocorrect -- --demo 12`: small, blurred and noisy pages) the old
+pair and our model are equal: CER 1.5%, WER 2.7%.
 
-In the whole app (`npm run eval:autocorrect -- --demo 12`: small, blurred and
-noisy pages, correction off), `uig` alone → both: CER 3.2% → 1.5%, WER 10.7% →
-2.7%.
+### Our model, by typeface
 
-### Two models, by typeface
-
-26 clean rendered sentences per font, `uig` alone → both (CER, WER):
+30 clean lines per font, `ukij` + `uig` → ours (CER, WER). The sentences are not
+in the training text. Except for Noto, neither are the fonts:
 
 | fonts | CER | WER |
 |---|---|---|
-| 13 Uyghur text fonts (ALKATIP Gezit, Kitab, Basma, Basma Tom, Tor, Tuz, Esliye; UKIJ Tuz, Tuz Bold, Basma, Ekran, Qara, Tor) | 3.8% → 0.3% | 9.6% → 2.6% |
-| Noto Naskh, Noto Sans, Noto Kufi Regular and Bold | 2.9% → 1.7% | 5.7% → 9.8% |
-| ALKATIP Kufi (display) | 31.6% → 10.3% | 76.6% → 40.3% |
+| Noto Naskh, Noto Sans, Noto Kufi Regular and Bold (trained on) | 1.7% → 0.3% | 9.3% → 2.2% |
+| 3 Kufi fonts (ALKATIP Kufi, UKIJ Kufi Tar, Alpsoft Kufi Yay) | 24.7% → 6.0% | 70.6% → 29.0% |
+| 13 Uyghur text and display fonts | 6.0% → 5.5% | 15.3% → 11.6% |
+| Numbers, dates, brackets and quotes, 10 lines in 5 of those fonts | 4.4% → 2.9% | 14.0% → 7.9% |
 
-UKIJ Title, a decorative font, is unreadable with either. So the pair is much
-better on the typefaces of Uyghur books and gets more words wrong on Noto web
-fonts, Kufi above all. The `ukij` model may have been trained on some of the
-Uyghur fonts; real scans are still to be measured. Picking, line by line, the
-reading with more words in the word list was better still (all fonts: WER 12.3% →
-10.8%) but takes about twice the time; not done yet.
+One of the 13, UKIJ Mejnuntal, is so decorative that neither can read it; it makes
+up most of that row's errors. On whole pages in ordinary book type the two are
+about equal, sometimes one a little better, sometimes the other. Two training
+settings were compared, and the one that did better on pages was kept, so expect
+real gains to be a little smaller. All of this is computer-made text: real scans
+are still to be measured. How it was trained: [training/](../training/).
 
 The sections below are the history of how it got there, each measured at the time.
 

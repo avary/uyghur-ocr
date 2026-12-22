@@ -45,12 +45,12 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 | Page condition | Character error rate | Word error rate | Errors caught | Correct fix in top suggestion |
 |---|---|---|---|---|
-| Clean | 0.5% | 1.4% | 56% | 33% |
-| Degraded (blur, tilt, JPEG) | 1.2% | 2.5% | 54% | 38% |
+| Clean | 0.3% | 1.3% | 100% | 50% |
+| Degraded (blur, tilt, JPEG) | 1.3% | 3.0% | 63% | 43% |
 
-With Tesseract's own Uyghur model alone, as before, it was 1.6% and 2.1% of characters, 7.3% and 7.6% of words. The few errors left are harder ones, so the spell checker catches a smaller share of them.
+With Tesseract's own Uyghur model alone it was 1.6% and 2.1% of characters, 7.3% and 7.6% of words. So few words are wrong now (16 and 35) that the last two columns are rough.
 
-Uyghur is read with two models together: Tesseract's, and [gheyret's `ukij` model](https://github.com/gheyret/UyghurOCR) (MIT), which reads Uyghur book typefaces far better. Thank you, gheyret! Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
+Uyghur is read with our own model: [gheyret's `ukij` model](https://github.com/gheyret/UyghurOCR) (MIT), trained further on more typefaces, Kufi headings and numbers. Thank you, gheyret! How it was made: [training/](training/). Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
 
 Known weak spot: pages with a few lines of very large, sharp type, where about 9 characters in 100 are still read wrongly.
 
@@ -62,7 +62,7 @@ Known weak spot: pages with a few lines of very large, sharp type, where about 9
 | Held-out test sentences | `bench/corpus/` | CC BY-SA 4.0 |
 | Test set: 792 line images with exact text, tesstrain layout | `npm run dataset` builds the ZIP | CC BY-SA 4.0 |
 
-The test set is synthetic and meant for comparing OCR engines, not for training. Ground truth from real scanned pages, and a recognition model trained on it, do not exist yet: they are the next goals in the [roadmap](ROADMAP.md).
+The test set is synthetic and meant for comparing OCR engines, not for training. Ground truth from real scanned pages, and a model trained on it, do not exist yet: they are the next goals in the [roadmap](ROADMAP.md).
 
 ## Run it locally
 

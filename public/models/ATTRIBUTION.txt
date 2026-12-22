@@ -1,20 +1,15 @@
-uig.traineddata.gz: Tesseract's own Uyghur model
+uyghur202612.traineddata.gz: Tesseract model for printed Uyghur
 
-Source:  https://github.com/tesseract-ocr/tessdata_best, integer version as
-         published in the npm package @tesseract.js-data/uig (4.0.0_best_int)
-Licence: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
-
-----------------------------------------------------------------------
-
-ukij202601.traineddata.gz: Tesseract model for printed Uyghur
-
-Source:  https://github.com/gheyret/UyghurOCR (tessdata/ukij.traineddata, the
-         version of 2026-01-01), by gheyret, retrained from the earlier Uyghur
-         model
-Changes: weights converted to integers with `combine_tessdata -c`, then gzipped
-         (16.3 MB -> 2.6 MB). Nothing was retrained.
-Original SHA-256:
-         f21e217a9146a67292eaab9bacdad298a6c0eb9ee5cecf8a94ec308000d150c8
+Based on: https://github.com/gheyret/UyghurOCR (tessdata/ukij.traineddata, the
+          version of 2026-01-01, SHA-256
+          f21e217a9146a67292eaab9bacdad298a6c0eb9ee5cecf8a94ec308000d150c8),
+          by gheyret
+Changes:  trained further in December 2026 for this project on computer-made
+          line images (see training/ in the repository), then converted to
+          integers
+Text of the training lines: Uyghur Wikipedia (https://ug.wikipedia.org), by its
+          contributors, CC BY-SA 4.0. No font or text is included in the model.
+Licence:  MIT, as the original
 
 Licence of UyghurOCR:
 
