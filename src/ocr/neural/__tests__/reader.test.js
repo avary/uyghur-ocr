@@ -56,6 +56,19 @@ describe('boxes over two columns', () => {
   });
 });
 
+describe('lines found in two pieces', () => {
+  const rows = Array.from({ length: 8 }, (_, i) => 40 + i * 28);
+
+  it('are one line again, unless the gap between two columns runs there', () => {
+    // The boxes overlap by eight pixels, at 395.
+    const pieces = [box(14, 399, rows[3]), box(391, 786, rows[3])];
+    const lines = page(800, 280, rows.map((cy) => ({ x0: 20, x1: 780, cy })));
+    expect(cutPage(lines, pieces).boxes).toEqual([expect.objectContaining({ cx: 400, width: 772 })]);
+    const columns = page(800, 280, rows.flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 405, x1: 780, cy }]));
+    expect(cutPage(columns, pieces).boxes).toHaveLength(2);
+  });
+});
+
 describe('assemblePage', () => {
   it('puts lines in order, with paragraphs, boxes and confidence', () => {
     const boxes = [box(20, 380, 130), box(20, 380, 40), box(20, 380, 70), box(20, 380, 200)];

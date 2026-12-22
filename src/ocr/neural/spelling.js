@@ -64,10 +64,11 @@ export const isLetter = (character) => SYMBOL.has(character);
 
 /**
  * @param {string} tsv  "word<TAB>count" lines
- * @returns {{after: (state: number, letter: string) => {cost: number|null, state: number}, start: number, isWord: (word: string) => boolean}}
+ * @returns {{after: (state: number, letter: string) => {cost: number|null, state: number}, start: number, known: (word: string) => number}}
  *   `after`: the cost (minus the logarithm of the likelihood) of a character
  *   after what `state` stands for, and the state behind it. The cost is null
- *   where spelling has nothing to say: between words, for numbers and marks
+ *   where spelling has nothing to say: between words, for numbers and marks.
+ *   `known`: 1 for a word of the list, 0 for any other
  */
 export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bits = 19 } = {}) {
   const table = new Table(bits);
@@ -122,7 +123,7 @@ export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bi
   return {
     start: EDGE,
     size: table.size,
-    isWord: (word) => words.has(word),
+    known: (word) => (words.has(word) ? 1 : 0),
     after(state, letter) {
       const symbol = SYMBOL.get(letter) ?? EDGE;
       if (symbol === EDGE && state === EDGE) return OUTSIDE;

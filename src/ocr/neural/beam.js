@@ -21,7 +21,15 @@ const SPELLING = 0.4;
  * this the search would leave out letters it can hardly see. */
 const LETTER = 1.8;
 
-/** What a word of the word list earns once it is complete. */
+/** A space earns nothing. In many typefaces the gap after a letter that does not
+ * join is as wide as a space, and each half of a word cut there may be a word. */
+const SPACE = 0;
+
+/** Spelling may take a space away, but not put one where the picture shows none:
+ * it would cut up every name and compound that is not in the list. */
+const MIN_SPACE = 0.05;
+
+/** What a known word earns once it is complete. */
 const WORD = 1.5;
 
 /**
@@ -32,14 +40,14 @@ const WORD = 1.5;
  * @returns {import('./decode').SeenLetter[]}  left to right
  */
 export function likeliestLetters(scores, steps, classes, spelling, {
-  width = WIDTH, weight = SPELLING, bonus = LETTER, wordBonus = WORD, minChance = MIN_CHANCE,
+  width = WIDTH, weight = SPELLING, bonus = LETTER, space = SPACE, wordBonus = WORD, minChance = MIN_CHANCE, minSpace = MIN_SPACE,
 } = {}) {
   const count = scores.length / steps;
   // What spelling says to one more character after a reading.
   const extraFor = (node, cost, character) => {
     if (cost === null) return 0;
-    const extra = bonus - weight * cost;
-    return isLetter(character) || !spelling.isWord(lastWord(node, classes)) ? extra : extra + wordBonus;
+    const extra = (character === ' ' ? space : bonus) - weight * cost;
+    return isLetter(character) ? extra : extra + wordBonus * spelling.known(lastWord(node, classes));
   };
   // A reading is the chain of its letters. `blank` and `letter` are the chances
   // of all ways to it that end in "nothing new" and in its last letter.
@@ -50,7 +58,7 @@ export function likeliestLetters(scores, steps, classes, spelling, {
     const offset = step * count;
     const nothing = scores[offset];
     const seen = [];
-    for (let c = 1; c < count; c++) if (scores[offset + c] > minChance) seen.push(c);
+    for (let c = 1; c < count; c++) if (scores[offset + c] > (classes[c] === ' ' ? minSpace : minChance)) seen.push(c);
 
     const reached = [];
     const reach = (node) => {
@@ -105,7 +113,7 @@ export function likeliestLetters(scores, steps, classes, spelling, {
   let high = -Infinity;
   for (const node of beam) {
     const { cost } = spelling.after(node.state, ' ');
-    const rank = node.rank + extraFor(node, cost, ' ');
+    const rank = node.rank + extraFor(node, cost, '\n');
     if (rank > high) { high = rank; winner = node; }
   }
   const letters = [];

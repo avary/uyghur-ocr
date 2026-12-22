@@ -12,7 +12,7 @@
  */
 
 import { likeliestLetters } from './beam';
-import { findBoxes, outerBox, partOf } from './boxes';
+import { findBoxes, joinPieces, outerBox, partOf } from './boxes';
 import { columnGaps, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
 import { readingOrder } from './order';
@@ -139,7 +139,7 @@ export function cutLine(image, box) {
  */
 export function cutPage(image, lines) {
   const { width, height } = image;
-  const boxes = splitColumns(image, lines);
+  const boxes = splitColumns(image, joinPieces(lines));
   const row = boxes.every((box) => Math.abs(box.cy - boxes[0].cy) < 0.6 * Math.max(box.height, boxes[0].height));
   const all = { cx: width / 2, cy: height / 2, width, height, angle: 0, score: 1 };
   return {

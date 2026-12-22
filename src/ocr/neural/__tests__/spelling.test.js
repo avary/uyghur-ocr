@@ -45,9 +45,9 @@ describe('createSpelling', () => {
   });
 
   it('knows whole words', () => {
-    expect(spelling.isWord('گۈل')).toBe(true);
-    expect(spelling.isWord('گۇل')).toBe(false);
-    expect(spelling.isWord('')).toBe(false);
+    expect(spelling.known('گۈل')).toBe(1);
+    expect(spelling.known('گۇل')).toBe(0);
+    expect(spelling.known('')).toBe(0);
   });
 
   it('survives an empty or broken list', () => {
@@ -100,6 +100,20 @@ describe('likeliestLetters', () => {
   it('keeps double letters and does not double single ones', () => {
     expect(read([{ ل: 0.99 }, {}, { ل: 0.99 }])).toBe('لل');
     expect(read([{ ل: 0.99 }, { ل: 0.99 }, { ل: 0.9 }])).toBe('ل');
+  });
+
+  it('does not cut a word where the picture shows no gap', () => {
+    // Two words of the list written together, as in a compound that is not in it.
+    const gul = [{ ل: 0.99 }, { ۈ: 0.99 }, { گ: 0.98 }];
+    const steps = [...gul, { ' ': 0.03 }, ...gul];
+    expect(read(steps)).toBe('لۈگلۈگ');
+    expect(read(steps, { minSpace: 0.001, space: 1.8, weight: 0.8, wordBonus: 3 })).toBe('لۈگ لۈگ');
+    expect(read([...gul, { ' ': 0.6 }, ...gul])).toBe('لۈگ لۈگ');
+  });
+
+  it('sees through a gap inside a word it knows', () => {
+    // گ|ۈل: a gap as wide as a space after the first letter.
+    expect(read([{ ل: 0.99 }, { ۈ: 0.99 }, { ' ': 0.8 }, { گ: 0.98 }])).toBe('لۈگ');
   });
 
   it('does not invent marks', () => {

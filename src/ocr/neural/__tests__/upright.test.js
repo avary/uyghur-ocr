@@ -91,7 +91,8 @@ describe('openPage', () => {
   it('turns a page that is upside down, with its lines', async () => {
     const page = await openPage(readerFor(2), image);
     expect(page).toMatchObject({ turn: 2, width: WIDTH, height: HEIGHT, found: [] });
-    expect(page.boxes[0]).toMatchObject({ cx: 200, cy: HEIGHT - 40 });
+    // The first line, the longest, is the last now.
+    expect(page.boxes.map((b) => [b.cx, b.cy, b.width])).toEqual([[200, 140, 270], [200, 180, 280], [200, 220, 290], [200, 260, 300]]);
   });
 
   it('turns a page that lies on its side, either way', async () => {

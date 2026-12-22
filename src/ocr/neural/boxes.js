@@ -31,6 +31,9 @@ const GROW = 1.5;
 /** Blobs thinner than this many map pixels are specks. */
 const MIN_SIZE = 3;
 
+/** Boxes that overlap along a line by more than this share of its height are pieces of one line. */
+const OVERLAP = 0.36;
+
 /**
  * @param {{data: Float32Array, width: number, height: number}} map
  * @param {{scaleX?: number, scaleY?: number, threshold?: number, minScore?: number}} [options]
@@ -87,6 +90,52 @@ export function findBoxes(map, { scaleX = 1, scaleY = 1, threshold = THRESHOLD, 
     });
   }
   return boxes.sort((a, b) => a.cy - b.cy);
+}
+
+/**
+ * Lines the finder returned in two pieces, made whole. The cut may go through a
+ * word, and then the word would be read as two.
+ *
+ * A box is larger than the blob it was made from, by about a third of its height
+ * on every side. So two boxes on one line overlap by more than that only where
+ * the hole between the blobs was a pixel or so: less than any gap between columns.
+ *
+ * @param {TiltedBox[]} boxes
+ * @returns {TiltedBox[]} from top to bottom
+ */
+export function joinPieces(boxes) {
+  // The longest first: its tilt says where the line goes on, that of a short piece does not.
+  const rest = [...boxes].sort((a, b) => b.width - a.width);
+  const lines = [];
+  while (rest.length) {
+    let line = rest.shift();
+    for (let i = nextPiece(line, rest); i >= 0; i = nextPiece(line, rest)) {
+      const [piece] = rest.splice(i, 1);
+      line = { ...smallestBox([...corners(line), ...corners(piece)]), score: Math.min(line.score, piece.score) };
+    }
+    lines.push(line);
+  }
+  return lines.sort((a, b) => a.cy - b.cy);
+}
+
+/** Which of the boxes carries the line on, to either side? -1: none. */
+function nextPiece(line, boxes) {
+  const cos = Math.cos(line.angle);
+  const sin = Math.sin(line.angle);
+  return boxes.findIndex((box) => {
+    const dx = box.cx - line.cx;
+    const dy = box.cy - line.cy;
+    if (Math.abs(dy * cos - dx * sin) > 0.35 * line.height) return false;
+    // How far the box reaches along the line and across it, whatever its own tilt.
+    const c = Math.abs(Math.cos(box.angle - line.angle));
+    const s = Math.abs(Math.sin(box.angle - line.angle));
+    const width = box.width * c + box.height * s;
+    const height = box.width * s + box.height * c;
+    if (Math.min(height, line.height) < 0.6 * Math.max(height, line.height)) return false;
+    const along = Math.abs(dx * cos + dy * sin);
+    const overlap = (line.width + width) / 2 - along;
+    return overlap > OVERLAP * line.height && along + width / 2 > line.width / 2;
+  });
 }
 
 /** The outline of a set of points, clockwise (Andrew's monotone chain). */

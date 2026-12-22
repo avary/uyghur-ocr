@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convexHull, corners, findBoxes, outerBox, smallestBox } from '../boxes';
+import { convexHull, corners, findBoxes, joinPieces, outerBox, partOf, smallestBox } from '../boxes';
 
 /** A map with filled, possibly tilted, bars of the given value. */
 function drawMap(width, height, bars) {
@@ -80,6 +80,44 @@ describe('findBoxes', () => {
     expect(box.cx).toBeCloseTo(301.5, 0);
     expect(box.cy).toBeCloseTo(101, 0);
     expect(box.width).toBeGreaterThan(320);
+  });
+});
+
+describe('joinPieces', () => {
+  const line = { cx: 500, cy: 100, width: 800, height: 30, angle: 0.05, score: 0.9 };
+
+  it('makes a line whole that was found in pieces, also where one is only a letter or two', () => {
+    // Boxes that overlap by half their height, as round a hole of one pixel in the map.
+    const pieces = [partOf(line, 0, 40), partOf(line, 25, 515), partOf(line, 500, 800)];
+    const joined = joinPieces(pieces);
+    expect(joined).toHaveLength(1);
+    for (const side of ['cx', 'cy', 'width', 'height']) expect(joined[0][side]).toBeCloseTo(line[side], 3);
+    expect(joined[0].angle).toBeCloseTo(line.angle, 6);
+    expect(joined[0].score).toBe(0.9);
+  });
+
+  it('takes no notice of how a very short piece is tilted', () => {
+    const short = { ...partOf(line, 0, 34), angle: -0.3 };
+    const [joined, ...others] = joinPieces([short, partOf(line, 20, 800)]);
+    expect(others).toEqual([]);
+    expect(joined.width).toBeGreaterThan(795);
+    expect(joined.height).toBeLessThan(45);
+  });
+
+  it('leaves two columns alone, however near', () => {
+    const columns = [partOf(line, 0, 400), partOf(line, 391, 800)];
+    expect(joinPieces(columns)).toHaveLength(2);
+  });
+
+  it('leaves the lines above and below alone, and small print beside a headline', () => {
+    const rows = [line, { ...line, cy: 125 }, { ...line, cy: 75 }];
+    expect(joinPieces(rows).map((box) => box.cy)).toEqual([75, 100, 125]);
+    expect(joinPieces([line, { ...line, cx: 950, width: 130, height: 14 }])).toHaveLength(2);
+  });
+
+  it('leaves lines that stand on end alone', () => {
+    const onEnd = [0, 1, 2].map((i) => ({ cx: 100 + 28 * i, cy: 400, width: 30, height: 700, angle: 0, score: 0.9 }));
+    expect(joinPieces(onEnd)).toHaveLength(3);
   });
 });
 
