@@ -122,6 +122,7 @@ describe('toReadingOrder', () => {
       bothRead('km/h 120', '120 km/h', '120 km/h');
       bothRead('kg 62.5', '62.5 kg', '62.5 kg');
       bothRead('C° 20', '20 °C', '20 °C');
+      bothRead('°C20', '20°C', '20°C');
       bothRead('cm 30 × 20', '20 × 30 cm', '20 × 30 cm');
       expect(read('kg 75')).toBe('75 kg');
       // These are names: the number belongs behind them.

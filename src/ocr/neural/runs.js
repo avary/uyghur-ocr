@@ -13,7 +13,7 @@
  * it: "(" is the one drawn like ")".
  */
 
-const LETTER = 'A-Za-zÀ-ÖØ-öø-ž';
+const LETTER = 'A-Za-zÀ-ÖØ-öø-žπ';
 const AMOUNT = '[0-9]+(?:[.,][0-9]+)*';
 
 /** A number with its separators. */
@@ -21,8 +21,8 @@ export const NUMBER = '[0-9]+(?:[.,:/،][0-9]+)*';
 
 /** What may stand between two Latin words. A mark behind a space ends it: it
  * belongs to the word on its right, so there the line runs from right to left. */
-export const BETWEEN = `(?:(?! [.,:;!?،])[${LETTER}0-9²³ .,:;!?،/_@&'"“”+=#%*°№€¥$×÷±~<>—-])*`;
-const MORE = `(?:${BETWEEN}[${LETTER}0-9²³])?`;
+export const BETWEEN = `(?:(?! [.,:;!?،])[${LETTER}0-9¹²³ .,:;!?،/_@&'"“”+=#%*°№€¥$×÷±~<>≤≥≠≈√—-])*`;
+const MORE = `(?:${BETWEEN}[${LETTER}0-9¹²³])?`;
 
 /** Latin words, with the figures in front ("5G") and the brackets behind that go with them. */
 const LATIN = `(?:${NUMBER})?[${LETTER}]${MORE}(?::? ?[)\\]][${LETTER}0-9]${MORE}[(\\[]${MORE})*`;
@@ -65,10 +65,10 @@ export function isRising(span) {
 }
 
 /** A unit with its number behind it has been turned round: "km/h 120" is 120 km/h. GB 2312 is a standard. */
-const TURNED_UNIT = `(?!GB [0-9]{4})${UNIT}(?= [-±]?[0-9])`;
-/** Its two characters have been turned, too. */
+const TURNED_UNIT = `(?:(?!GB [0-9]{4})${UNIT}(?= [-±]?[0-9])|°[CF](?=[-±]?[0-9]))`;
+/** Where the degrees are two characters and not one (℃), these have been turned, too. */
 const TURNED_DEGREES = '[CF]°(?= ?[-±]?[0-9])';
-export const ONLY_A_MEASURE = new RegExp(`^(?:${TURNED_UNIT} |${TURNED_DEGREES} ?)[-±]?${AMOUNT}(?: ?× ?${AMOUNT})*$`);
+export const ONLY_A_MEASURE = new RegExp(`^(?:${TURNED_UNIT}|${TURNED_DEGREES}) ?[-±]?${AMOUNT}(?: ?× ?${AMOUNT})*[-±]?$`);
 
 /** Everything that runs from left to right. The name of a match says what it is. */
 export const RUNS = new RegExp(

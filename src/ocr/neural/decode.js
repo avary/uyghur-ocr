@@ -70,7 +70,8 @@ const ALL_LATIN = /^(?![.,:;!?،؛؟/])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]
 
 /** The reader calls "(" the bracket that opens a Uyghur aside, which is drawn
  * like ")". Among Latin words it is the other one. */
-const TURNED = { '(': ')', ')': '(', '[': ']', ']': '[', '«': '»', '»': '«', '‹': '›', '›': '‹', '<': '>', '>': '<' };
+const PAIRS = ['()', '[]', '«»', '‹›', '<>', '≤≥'];
+const TURNED = Object.fromEntries(PAIRS.flatMap(([a, b]) => [[a, b], [b, a]]));
 const asLatin = (item) => (TURNED[item.text] ? { ...item, text: TURNED[item.text] } : item);
 
 /** What Unicode would turn round if this mark did not stand before it. Nobody sees it. */
