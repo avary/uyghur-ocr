@@ -90,6 +90,11 @@ describe('article / story', () => {
     expect(result.review.filter((r) => r.kind === 'isolated').map((r) => r.text)).toEqual(['* * *', '12']);
   });
 
+  it('knows the circled numbers of notes as the start of an item', () => {
+    const text = '① ئالما بىلەن\nئۈزۈم\n②نەشپۈت';
+    expect(formatForReading({ text, mode: 'prose' }).text).toBe('① ئالما بىلەن ئۈزۈم\n\n②نەشپۈت');
+  });
+
   it('collapses repeated spaces and blank lines', () => {
     const text = 'بىر  ئىككى   ئۈچ\n\n\n\nتۆت    بەش';
     expect(formatForReading({ text, mode: 'prose' }).text).toBe('بىر ئىككى ئۈچ\n\nتۆت بەش');
