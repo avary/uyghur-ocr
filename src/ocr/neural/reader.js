@@ -12,7 +12,7 @@
  */
 
 import { likeliestLetters } from './beam';
-import { findBoxes, joinPieces, outerBox, partOf } from './boxes';
+import { findBoxes, isInside, joinPieces, outerBox, partOf } from './boxes';
 import { columnGaps, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
 import { readingOrder } from './order';
@@ -177,7 +177,23 @@ export async function readLines({ boxes, cuts, whole, found: before = [] }, read
     const words = await read(whole);
     if (weight(words) > weight(found.flat())) return assemblePage([whole.box], [words], layout);
   }
-  return assemblePage(boxes, found, layout);
+  return assemblePage(boxes, ownWords(boxes, found), layout);
+}
+
+/**
+ * Lines are cut out with a little margin. Where two columns stand close
+ * together, the first letters of the next one are in it and are read as a word.
+ * Such a word has its middle outside the box of its line and inside another,
+ * which has read it, too.
+ *
+ * @param {import('./boxes').TiltedBox[]} boxes
+ * @param {Array<Array<{bbox: object}>>} found  words per box
+ */
+export function ownWords(boxes, found) {
+  return found.map((words, i) => words.filter(({ bbox }) => {
+    const middle = [(bbox.x0 + bbox.x1) / 2, (bbox.y0 + bbox.y1) / 2];
+    return isInside(boxes[i], ...middle) || !boxes.some((box) => isInside(box, ...middle));
+  }));
 }
 
 /** Letters read, each counting as much as it is sure. */

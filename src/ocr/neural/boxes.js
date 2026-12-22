@@ -236,6 +236,13 @@ export function corners({ cx, cy, width, height, angle }) {
   ]);
 }
 
+/** Does a point of the picture lie in a box? */
+export function isInside({ cx, cy, width, height, angle }, x, y) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return Math.abs((x - cx) * cos + (y - cy) * sin) <= width / 2 && Math.abs((y - cy) * cos - (x - cx) * sin) <= height / 2;
+}
+
 /** The upright box round a tilted one, as the rest of the app keeps boxes. */
 export function outerBox(box) {
   const points = corners(box);

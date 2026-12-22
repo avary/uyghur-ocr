@@ -140,9 +140,26 @@ class Texts:
                 seen[word] = seen.get(word, 0) + 1
         self.words = [word for word, times in seen.items() if times >= 3 and len(word) > 1]
 
+    def passage(self, r):
+        """A few sentences one after the other, some of them numbered.
+
+        A line of a book often holds the end of one sentence and the beginning of
+        the next. A reader that only sees full stops at the end of its lines takes
+        those in the middle for commas."""
+        passage = []
+        for _ in range(r.choice((1, 3, 3, 3))):
+            sentence = r.choice(self.sentences)
+            if sentence[-1] == '.' and chance(r, .10):
+                sentence = sentence[:-1] + r.choice(('!', '؟', '؟', '...'))
+            if chance(r, .12):
+                number = r.randint(1, r.choice((9, 40)))
+                sentence = r.choice(('{}. ', '{}. ', '{}) ', '- ')).format(number) + sentence
+            passage.append(sentence)
+        return ' '.join(passage)
+
     def line(self, r):
-        """Part of a sentence, 8 to 95 letters, now and then with a number or brackets."""
-        words = r.choice(self.sentences).split(' ')
+        """A piece of running text, 8 to 95 letters, now and then with a number or brackets."""
+        words = self.passage(r).split(' ')
         length = r.randint(8, 95)
         at = r.randrange(len(words))
         line = [words[at]]

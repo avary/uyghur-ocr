@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assemblePage, confidenceOf, createReader, cutLine, cutPage, readLines, splitColumns } from '../reader';
+import { assemblePage, confidenceOf, createReader, cutLine, cutPage, ownWords, readLines, splitColumns } from '../reader';
 
 const box = (x0, x1, cy, height = 20) => ({ cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, score: 0.9 });
 const word = (text, x0, x1, confidence = 0.9) => ({ text, confidence, bbox: { x0, x1, y0: 0, y1: 10 } });
@@ -53,6 +53,28 @@ describe('boxes over two columns', () => {
     expect(splitColumns(headline, [box(14, 786, rows[0])])).toHaveLength(1);
     const text = page(800, 280, rows.flatMap((cy, i) => (i === 3 ? [{ x0: 20, x1: 385, cy }, { x0: 405, x1: 780, cy }] : [{ x0: 20, x1: 780, cy }])));
     expect(splitColumns(text, [box(14, 786, rows[3])])).toHaveLength(1);
+  });
+});
+
+describe('two columns standing close together', () => {
+  const at = (text, x0, x1, cy) => ({ text, confidence: 0.9, bbox: { x0, x1, y0: cy - 10, y1: cy + 10 } });
+
+  it('lose the letters of the neighbour that were read in the margin', () => {
+    const boxes = [box(100, 306, 50), box(288, 500, 50), box(295, 300, 52)];
+    const found = [
+      [at('بىلەن', 260, 298, 50), at('ئەڭ', 110, 250, 50)],
+      [at('بۇ', 440, 490, 50), at('ئۇزمۇخ', 330, 420, 50), at('بى', 276, 296, 50), at('،', 284, 290, 50)],
+      [at('بى', 282, 294, 52)],
+    ];
+    expect(ownWords(boxes, found).map((words) => words.map((w) => w.text))).toEqual([['بىلەن', 'ئەڭ'], ['بۇ', 'ئۇزمۇخ'], []]);
+  });
+
+  it('keep a word that reaches over the end of its line where nothing else is, and lines above each other keep theirs', () => {
+    const boxes = [box(100, 300, 50), box(100, 300, 74)];
+    const found = [[at('سۆز', 290, 316, 50), at('ئۇ', 80, 98, 50)], [at('سۆز', 290, 300, 74)]];
+    expect(ownWords(boxes, found)).toEqual(found);
+    const tilted = { ...box(100, 300, 50), angle: 0.2 };
+    expect(ownWords([tilted, box(320, 500, 80)], [[at('سۆز', 280, 300, 68)], []])[0]).toHaveLength(1);
   });
 });
 

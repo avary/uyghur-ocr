@@ -11,6 +11,9 @@
  * made up than there is. A picture a tool gave no file for is left out for that
  * tool and counted in square brackets.
  *
+ * Words in the wrong order are wrong words. The row "in whatever order" shows how
+ * many were not read at all, for tools that mix up the columns of a newspaper.
+ *
  * What counts as the same is in comparedWords (bench/metrics.js).
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -30,6 +33,7 @@ const KINDS = [
   ['Stories instead of Wikipedia, all four ways', story],
   ['Full book page, letter', (n) => /^clean-(dense|letter)-/.test(n)],
   ['Newspaper sheet, 5 columns', (n) => /^clean-(sheet|half)-/.test(n)],
+  ['The same sheets, words in whatever order', (n) => /^clean-(sheet|half)-/.test(n), 'lost'],
   ['Real photos: a word on a sign', (_, folder) => folder === 'signs'],
 ];
 
@@ -37,7 +41,18 @@ const KINDS = [
 function mistakes(truth, read) {
   const [a, b] = [comparedWords(truth), comparedWords(read)];
   const [x, y] = [[...a.join('')], [...b.join('')]];
-  return { words: levenshtein(a, b), ofWords: a.length, letters: levenshtein(x, y), ofLetters: x.length };
+  return { words: levenshtein(a, b), ofWords: a.length, letters: levenshtein(x, y), ofLetters: x.length, lost: notIn(a, b) };
+}
+
+/** Words of `a` that `b` does not have, wherever they stand. */
+function notIn(a, b) {
+  const left = new Map();
+  for (const word of b) left.set(word, (left.get(word) ?? 0) + 1);
+  return a.filter((word) => {
+    const n = left.get(word) ?? 0;
+    left.set(word, n - 1);
+    return n <= 0;
+  }).length;
 }
 
 function main([work, ...tools]) {
@@ -56,7 +71,7 @@ function main([work, ...tools]) {
 
   console.log(`| Pictures | Words | ${columns.map((c) => c.name).join(' | ')} |`);
   console.log(`|---|---|${'---|'.repeat(columns.length)}`);
-  for (const [kind, belongs] of KINDS) {
+  for (const [kind, belongs, lost] of KINDS) {
     const chosen = pictures.filter((p) => belongs(p.name, p.folder));
     if (!chosen.length) continue;
     const words = chosen.reduce((sum, p) => sum + comparedWords(p.text).length, 0);
@@ -66,7 +81,8 @@ function main([work, ...tools]) {
       if (!read.length) return '–';
       const missing = chosen.length - read.length;
       const percent = (a, b) => `${((100 * a) / b).toFixed(1)}%`;
-      return `${percent(sum('words'), sum('ofWords'))} (${percent(sum('letters'), sum('ofLetters'))})${missing ? ` [${missing} missing]` : ''}`;
+      const figures = lost ? percent(sum('lost'), sum('ofWords')) : `${percent(sum('words'), sum('ofWords'))} (${percent(sum('letters'), sum('ofLetters'))})`;
+      return `${figures}${missing ? ` [${missing} missing]` : ''}`;
     });
     console.log(`| ${kind} (${chosen.length}) | ${words.toLocaleString('en')} | ${cells.join(' | ')} |`);
   }

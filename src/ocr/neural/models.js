@@ -1,7 +1,7 @@
 /**
  * The two networks and the runtime they need, all served from this site.
  *
- * About 9 MB to download the first time (the page itself does not wait for
+ * About 10 MB to download the first time (the page itself does not wait for
  * them), kept on the device after that. The files are cached by name: a new
  * version needs a new name. public/models/ATTRIBUTION.txt has the sources.
  */
