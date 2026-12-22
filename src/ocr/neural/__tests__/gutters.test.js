@@ -6,13 +6,13 @@ import { readingOrder } from '../order';
 const HEIGHT = 20;
 
 /** One box round some words, given as [left, right], with a little room at its ends. */
-function row(words, cy, { height = HEIGHT, rules = [], inCell = false } = {}) {
+function row(words, cy, { height = HEIGHT, rules = [], borders = [] } = {}) {
   const room = 0.3 * height;
   const x0 = Math.min(...words.map((w) => w[0])) - room;
   const x1 = Math.max(...words.map((w) => w[1])) + room;
   const ink = [...words.map((w) => [...w, false]), ...rules.map((w) => [...w, true])]
     .map(([from, to, rule]) => ({ from: from - x0, to: to - x0, rule })).sort((a, b) => a.from - b.from);
-  return { cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, ink, inCell };
+  return { cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, ink, borders };
 }
 
 /** The same numbers every time, 0 to 1. */
@@ -119,6 +119,14 @@ describe('cutAtGutters', () => {
     expect(ends(boxes)[0]).toEqual([180, 420]);
   });
 
+  it('leaves it whole where a stain is beside it', () => {
+    const stain = (x, cy, height) => row([[x, x + height]], cy, { height });
+    const page = [stain(424, -9, 6), row([[180, 299], [308, 420]], 0, { height: 30 }), stain(436, 9, 14), ...twoColumns(14)];
+    const boxes = cutAtGutters(page);
+    expect(boxes).toHaveLength(31);
+    expect(ends(boxes)[1]).toEqual([180, 420]);
+  });
+
   it('goes on below a stain, where only a few rows are left', () => {
     const page = twoColumns(17);
     // One row without white where the gutter is.
@@ -163,13 +171,13 @@ describe('tall gutters', () => {
   });
 
   it('are those of a table where the cells have a printed border, however long the text in them', () => {
-    const cells = (inCell) => {
+    const cells = (borders) => {
       const random = numbers(6);
-      return Array.from({ length: 12 }, (_, i) => [[320, 600], [0, 280]].map(([x0, x1]) => row([[x1 - 170 - Math.floor(random() * (x1 - x0 - 170)), x1]], 40 + 30 * i, { inCell })));
+      return Array.from({ length: 12 }, (_, i) => [[320, 600], [0, 280]].map(([x0, x1]) => row([[x1 - 170 - Math.floor(random() * (x1 - x0 - 170)), x1]], 40 + 30 * i, { borders })));
     };
-    expect(text(named(cells(true).flat()))).toEqual(cells(true).map((_, i) => `${2 * i}+${2 * i + 1}`));
+    expect(text(named(cells([-15, 15]).flat()))).toEqual(cells([-15, 15]).map((_, i) => `${2 * i}+${2 * i + 1}`));
     // The same without: two columns, each line a paragraph of its own.
-    expect(text(named(cells(false).flat()))).toEqual([0, 1].flatMap((c) => cells(false).map((_, i) => `${2 * i + c}`)));
+    expect(text(named(cells([]).flat()))).toEqual([0, 1].flatMap((c) => cells([]).map((_, i) => `${2 * i + c}`)));
   });
 
   it('are told from the white behind the numbers of a list, which stands in columns, too', () => {

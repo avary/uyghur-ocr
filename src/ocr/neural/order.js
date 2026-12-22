@@ -13,8 +13,11 @@
  * does where it crosses none, but stands alone with white above and below, or in
  * the middle of the page.
  *
+ * A table is read row by row, and in a row one cell after the other (cells.js).
+ *
  * Pure geometry, tested with drawn pages.
  */
+import { cellsOf } from './cells';
 import { findGutters, headlineRows, liesAcross, standsAlone, tallGutters } from './gutters';
 import { layOut, median, SAME_ROW } from './level';
 
@@ -38,10 +41,11 @@ const SIZE_CHANGE = 1.45;
 export function readingOrder(boxes, { direction = 'rtl', across = false } = {}) {
   // On a level page, with "read first" always on the right.
   const { lines, ink } = layOut(boxes, direction);
-  if (across) return { rows: toRows(lines), columns: 1 };
+  const inRows = (part) => cellsOf(part).flatMap(toRows);
+  if (across) return { rows: inRows(lines), columns: 1 };
   const tall = tallGutters(ink);
   const { parts, columns } = split(lines, { tall, sure: findGutters(lines, tall) });
-  return { rows: parts.flatMap(toRows), columns };
+  return { rows: parts.flatMap(inRows), columns };
 }
 
 /**

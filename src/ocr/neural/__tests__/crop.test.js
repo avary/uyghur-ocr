@@ -132,9 +132,9 @@ describe('inkOf', () => {
   });
 
   it('find nothing on white', () => {
-    const { ink, inCell } = inkOf(picture(400, 80, () => [250, 250, 250]), box);
+    const { ink, borders } = inkOf(picture(400, 80, () => [250, 250, 250]), box);
     expect(ink.every((piece) => piece.to - piece.from > 0)).toBe(true);
-    expect(inCell).toBe(false);
+    expect(borders).toEqual([]);
   });
 });
 
@@ -150,17 +150,21 @@ describe('the border of a cell', () => {
   });
 
   it('is a printed line above or below that is longer than the text', () => {
-    expect(inkOf(page([]), box).inCell).toBe(false);
-    expect(inkOf(page([[60, 340, 50]]), box).inCell).toBe(true);
-    expect(inkOf(page([[60, 340, 110]]), box).inCell).toBe(true);
+    const found = (...lines) => inkOf(page(lines), box).borders;
+    expect(found()).toEqual([]);
+    // It says how far below the middle of the text (y = 80) it runs.
+    const [above, below] = found([60, 340, 50], [60, 340, 112]);
+    expect(Math.abs(above + 30)).toBeLessThan(2);
+    expect(Math.abs(below - 32)).toBeLessThan(2);
+    expect(found([60, 340, 112])).toEqual([below]);
     // Under the words only, it underlines them. Far away, it is something else.
-    expect(inkOf(page([[105, 295, 110]]), box).inCell).toBe(false);
-    expect(inkOf(page([[60, 340, 15]]), box).inCell).toBe(false);
+    expect(found([105, 295, 110])).toEqual([]);
+    expect(found([60, 340, 15])).toEqual([]);
   });
 
   it('may be faint, and not quite in the direction of the text', () => {
-    expect(inkOf(page([[60, 340, 108, 114, 190]]), box).inCell).toBe(true);
-    expect(inkOf(page([[60, 340, 98, 132]]), box).inCell).toBe(false);
+    expect(inkOf(page([[60, 340, 108, 114, 190]]), box).borders).toHaveLength(1);
+    expect(inkOf(page([[60, 340, 98, 132]]), box).borders).toEqual([]);
   });
 
   it('is told from the grey stripes of a dirty scanner, which are soft', () => {
@@ -170,14 +174,14 @@ describe('the border of a cell', () => {
       const grey = isInk ? 20 : 240 - 70 * 2 ** -(((y - 106) / half) ** 2);
       return [grey, grey, grey];
     });
-    expect(inkOf(striped(1), box).inCell).toBe(true);
-    expect(inkOf(striped(5), box).inCell).toBe(false);
+    expect(inkOf(striped(1), box).borders).toHaveLength(1);
+    expect(inkOf(striped(5), box).borders).toEqual([]);
   });
 
   it('is told from the next line of print by the white between words', () => {
     const next = (x, y) => y >= 106 && y < 110 && [[0, 90], [102, 150], [156, 210], [222, 280], [286, 300], [312, 400]].some(([from, to]) => x >= from && x < to);
-    expect(inkOf(page([], [next]), box).inCell).toBe(false);
+    expect(inkOf(page([], [next]), box).borders).toEqual([]);
     // Nor is a thick bar a border.
-    expect(inkOf(page([], [(x, y) => y >= 104 && y < 124]), box).inCell).toBe(false);
+    expect(inkOf(page([], [(x, y) => y >= 104 && y < 124]), box).borders).toEqual([]);
   });
 });

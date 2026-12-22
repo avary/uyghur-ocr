@@ -179,11 +179,12 @@ describe('createReader', () => {
   it('looks again, from nearer, where the print is small', async () => {
     const sizes = [];
     /** A finder that marks lines of this height (pixels of a picture 2560 high), one every 80 pixels, from edge to edge but for a margin. */
-    const finder = (lineHeight) => ({
+    const finder = (lineHeight, most) => ({
       inputNames: ['in'],
       outputNames: ['out'],
       run: async ({ in: { dims: [, , height, width] } }) => {
         sizes.push(height);
+        if (height > most) throw new Error('out of memory');
         const data = new Float32Array(width * height);
         for (let y = 0; y < height; y++) {
           if ((((y + 0.5) * 2560) / height) % 80 < lineHeight) data.fill(0.9, y * width + (width >> 3), (y + 1) * width - (width >> 3));
@@ -192,9 +193,9 @@ describe('createReader', () => {
       },
       release: async () => {},
     });
-    const find = (lineHeight) => {
+    const find = (lineHeight, most = Infinity) => {
       const Tensor = class { constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } };
-      const ort = { Tensor, InferenceSession: { create: async () => finder(lineHeight) } };
+      const ort = { Tensor, InferenceSession: { create: async () => finder(lineHeight, most) } };
       return createReader({ ort, finder: 'finder', lines: 'lines', classes: [''] }).find(page(640, 2560, []));
     };
     const large = await find(40);
@@ -202,8 +203,10 @@ describe('createReader', () => {
     const small = await find(10);
     expect(sizes).toHaveLength(2);
     expect(sizes[1]).toBeGreaterThan(sizes[0]);
-    // Either way the boxes lie on the picture as it is.
-    for (const boxes of [large, small]) {
+    // Where there is not enough memory for that, what was seen first has to do.
+    const poor = await find(10, 1280);
+    // Each way the boxes lie on the picture as it is.
+    for (const boxes of [large, small, poor]) {
       expect(boxes).toHaveLength(32);
       expect(Math.max(...boxes.map((box) => box.cy))).toBeGreaterThan(2450);
       expect(boxes.every((box) => Math.abs(box.cx - 320) < 8 && box.width > 480)).toBe(true);

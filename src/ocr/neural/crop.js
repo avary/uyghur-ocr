@@ -194,13 +194,14 @@ function contrast(grid, width, middle, half) {
 
 /**
  * The ink of a line, in pieces with white between them (a word each, or several),
- * and whether the line stands in a cell of a table with printed borders.
+ * and the borders of the cell, if it stands in one that has some.
  *
  * @param {{data: Uint8ClampedArray, width: number, height: number}} image
  * @param {import('./boxes').TiltedBox} box
- * @returns {{ink: Array<{from: number, to: number, rule: boolean}>, inCell: boolean}}
+ * @returns {{ink: Array<{from: number, to: number, rule: boolean}>, borders: number[]}}
  *   ink: distances from the left end of the box. rule: this may be the end of a
- *   line printed between two columns
+ *   line printed between two columns. borders: how far below the middle of the
+ *   box they run; above it, less than 0
  */
 export function inkOf(image, box) {
   const middle = POINTS / 2;
@@ -225,15 +226,16 @@ export function inkOf(image, box) {
   };
   return {
     ink: pieces.map((piece) => ({ from: piece.from * step, to: Math.min(box.width, piece.to * step), rule: isRule(piece) })),
-    inCell: [-1, 1].some((way) => hasBorder(image, box, way, limit / EMPTY)),
+    borders: [-1, 1].map((way) => way * borderAt(image, box, way, limit / EMPTY)).filter(Boolean),
   };
 }
 
 /**
  * Is there a thin line above (-1) or below (1) a line of text that is longer than the text?
  * @param {number} contrast  between paper and ink
+ * @returns {number}  how far it is from the middle of the text; 0: there is none
  */
-function hasBorder(image, box, way, contrast) {
+function borderAt(image, box, way, contrast) {
   const { height } = box;
   const long = box.width + 2 * BORDER_PAST * height;
   const width = Math.round((BORDER_POINTS * long) / height);
@@ -259,10 +261,10 @@ function hasBorder(image, box, way, contrast) {
       for (let x = 0; x < width && missed <= mayMiss; x++) {
         if (!isDark(x, Math.round(left + ((right - left) * x) / (width - 1)))) missed += 1;
       }
-      if (missed <= mayMiss) return true;
+      if (missed <= mayMiss) return height / 2 + ((left + right + 1) / 2) * step;
     }
   }
-  return false;
+  return 0;
 }
 
 /**

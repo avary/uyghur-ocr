@@ -13,7 +13,7 @@
  * @property {number} height
  * @property {number} x0      its ends; the side read first has the larger x
  * @property {number} x1
- * @property {boolean} [inCell]  it stands in a cell with a printed border
+ * @property {number[]} borders  how high the borders of its cell run (y), if it stands in one that has some
  */
 
 /** The finder draws its boxes a little wider than the text, by this many line heights at each end. */
@@ -103,7 +103,10 @@ export function layOut(boxes, direction = 'rtl') {
       const y = box.cy + along * Math.sin(box.angle);
       return { x: (x * cos + y * sin) * mirror, y: y * cos - x * sin };
     });
-    return { index, inCell: box.inCell, y: (a.y + b.y) / 2, height: box.height, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x) };
+    const y = (a.y + b.y) / 2;
+    return {
+      index, y, height: box.height, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), borders: (box.borders ?? []).map((below) => y + below),
+    };
   };
 
   const lines = boxes.map((box, index) => {

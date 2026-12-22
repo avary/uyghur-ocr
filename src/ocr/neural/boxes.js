@@ -17,7 +17,7 @@
  * @property {number} angle   radians, clockwise on screen; 0 is level
  * @property {number} score   how sure the finder is, 0..1
  * @property {Array<{from: number, to: number, rule: boolean}>} [ink]  its pieces, see inkOf in crop.js
- * @property {boolean} [inCell]  it stands in a cell with a printed border
+ * @property {number[]} [borders]  how far below its middle (above: less than 0) printed lines run that may be the borders of a cell
  */
 
 /** A pixel belongs to a line from this value on. */
@@ -111,7 +111,7 @@ export function findBoxes(map, { scaleX = 1, scaleY = 1, threshold = THRESHOLD, 
  * two words, but none where a word was cut.
  *
  * @param {TiltedBox[]} boxes
- * @param {(box: TiltedBox) => Pick<TiltedBox, 'ink'|'inCell'>} [inkOf]
+ * @param {(box: TiltedBox) => Pick<TiltedBox, 'ink'|'borders'>} [inkOf]
  * @returns {TiltedBox[]} from top to bottom, with their ink
  */
 export function joinPieces(boxes, inkOf = () => ({})) {

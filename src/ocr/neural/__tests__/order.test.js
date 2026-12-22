@@ -81,12 +81,12 @@ describe('readingOrder', () => {
 
   it('reads a table row by row, also where the cells are as long as lines, if they have a printed border', () => {
     const lengths = [[210, 150, 120], [130, 215, 180], [190, 125, 215], [120, 180, 150], [215, 140, 200], [160, 200, 130]];
-    const cells = (inCell) => lengths.flatMap((row, n) => row.map((length, k) => [
-      `${'abc'[k]}${n + 1}`, { ...line(800 - 260 * k - length, 800 - 260 * k, 40 * n + 40), inCell },
+    const cells = (borders) => lengths.flatMap((row, n) => row.map((length, k) => [
+      `${'abc'[k]}${n + 1}`, { ...line(800 - 260 * k - length, 800 - 260 * k, 40 * n + 40), borders },
     ]));
-    expect(read(cells(true))).toEqual(lengths.map((_, n) => `a${n + 1}+b${n + 1}+c${n + 1}`));
+    expect(read(cells([-20, 20]))).toEqual(lengths.map((_, n) => `a${n + 1}+b${n + 1}+c${n + 1}`));
     // Without, nothing tells them from three columns of short paragraphs.
-    expect(read(cells(false))).toEqual([...'abc'].flatMap((c) => lengths.map((_, n) => `${c}${n + 1}`)));
+    expect(read(cells([]))).toEqual([...'abc'].flatMap((c) => lengths.map((_, n) => `${c}${n + 1}`)));
   });
 
   it('lets a column run on beside a headline of its neighbours', () => {

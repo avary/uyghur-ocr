@@ -125,7 +125,7 @@ const BESIDE = 0.8;
 const overlap = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from);
 const middleOf = (line) => (line.x0 + line.x1) / 2;
 /** Do these lines stand in cells with a printed border? */
-const isTable = (lines) => lines.filter((line) => line.inCell).length >= IN_CELLS * lines.length;
+const isTable = (lines) => lines.filter((line) => line.borders.length).length >= IN_CELLS * lines.length;
 /** Does a gutter pass this line? One that begins beside it does. */
 const passes = ({ top, bottom }, { y, height }) => y > top - SAME_ROW * height && y < bottom + SAME_ROW * height;
 
@@ -465,11 +465,15 @@ export function headlineRows(lines, tall) {
     return next ? [next.y - line.y] : [];
   });
   const least = FREE * median(steps);
-  const isFree = ({ from, to }) => (!from || lines[from].y - lines[from - 1].y > least) && (to === lines.length || lines[to].y - lines[to - 1].y > least);
+  const longest = (row) => row.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a));
+  const isFree = ({ from, to, row }) => {
+    const { y } = longest(row);
+    return (!from || y - lines[from - 1].y > least) && (to === lines.length || lines[to].y - y > least);
+  };
 
   /** Does it begin further inside than the lines above and below, and end on the other side of a gutter? */
   const isInTheMiddle = ({ from, to, row }) => {
-    const { y, height } = row.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a));
+    const { y, height } = longest(row);
     const x0 = Math.min(...row.map((word) => word.x0));
     const x1 = Math.max(...row.map((word) => word.x1));
     const columns = tall.filter((g) => g.isText && passes(g, { y, height }));
@@ -481,8 +485,16 @@ export function headlineRows(lines, tall) {
     return [lines.slice(0, from).reverse().find(covers), lines.slice(to).find(covers)].every((line) => line && line.x1 - x1 > INDENT * height);
   };
 
+  const rows = [];
+  for (const row of rowsOf(lines)) {
+    const last = rows[rows.length - 1];
+    const { y, height } = last ? longest(last) : row[0];
+    // A stain, or something else that is small, may be beside the lower half of a headline.
+    if (last && row.every((piece) => piece.height < height && piece.y - y <= SAME_ROW * height)) last.push(...row);
+    else rows.push(row);
+  }
   let to = 0;
-  return rowsOf(lines).map((row) => {
+  return rows.map((row) => {
     const from = to;
     to += row.length;
     return { from, to, row };

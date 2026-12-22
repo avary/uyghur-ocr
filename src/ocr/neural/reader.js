@@ -95,7 +95,13 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
       };
       const boxes = await look();
       const closer = closerLook(image, median(boxes.map((box) => Math.min(box.width, box.height))));
-      return closer ? look(closer) : boxes;
+      if (!closer) return boxes;
+      try {
+        return await look(closer);
+      } catch {
+        // A small device may not have the memory for it.
+        return boxes;
+      }
     },
 
     /**
@@ -129,7 +135,7 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
  * @returns {LineCut}
  */
 export function cutLine(image, box) {
-  const { ink: _, inCell: __, ...line } = box;
+  const { ink: _, borders: __, ...line } = box;
   const wide = {
     ...line,
     width: box.width + 2 * MARGIN_ENDS * box.height,
