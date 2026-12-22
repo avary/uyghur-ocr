@@ -50,16 +50,36 @@ export function lettersSeen(scores, steps, classes) {
   return letters;
 }
 
-/** Latin words, and numbers with their separators: these run left to right. */
-const LEFT_TO_RIGHT = /[A-Za-z](?:[A-Za-z0-9 .,:;/_@&'+-]*[A-Za-z0-9])?|[0-9]+(?:[.,:/،][0-9]+)*/g;
+/** A number with its separators. */
+const NUMBER = '[0-9]+(?:[.,:/،][0-9]+)*';
+
+/** What may stand between two Latin words. A mark behind a space ends it: it
+ * belongs to the word on its right, so there the line runs from right to left. */
+const BETWEEN = `(?:(?! [.,:;!?،])[A-Za-z0-9 .,:;!?،/_@&'"+=#%*°№€$-])*`;
+const MORE = `(?:${BETWEEN}[A-Za-z0-9])?`;
+
+/** Latin words, with the figures in front ("5G") and the brackets behind that go with them. */
+const LATIN = `(?:${NUMBER})?[A-Za-z]${MORE}(?: ?[)\\]][A-Za-z0-9]${MORE}[(\\[]${MORE})*`;
+
+/** These run from left to right inside a Uyghur line. */
+const LEFT_TO_RIGHT = new RegExp(`${LATIN}|${NUMBER}`, 'g');
 
 /** At the start of a line (its right end) a range or a percentage does as well:
  * no letter comes before it to turn it round. */
 const LEADING_NUMBER = /[0-9]+(?:[-.,:/،+][0-9]+)*%?$/;
-const LATIN_END = /[A-Za-z][A-Za-z0-9 .,:;/_@&'+-]*$/;
+const LATIN_END = new RegExp(`[A-Za-z]${BETWEEN}$`);
+
+/** A line without a Uyghur letter, unless it begins with the mark that ends the line above. */
+const ALL_LATIN = /^(?![.,:;!?،؛؟])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]*$/;
+
+/** The reader calls "(" the bracket that opens a Uyghur aside, which is drawn
+ * like ")". Among Latin words it is the other one. */
+const TURNED = { '(': ')', ')': '(', '[': ']', ']': '[', '«': '»', '»': '«' };
+const asLatin = (item) => (TURNED[item.text] ? { ...item, text: TURNED[item.text] } : item);
 
 /**
  * Items in page order (left to right) → reading order, for a right-to-left line.
+ * What Unicode's rules for mixed text do, the other way round.
  *
  * @template {{text: string}} T
  * @param {T[]} items  one character each
@@ -68,13 +88,14 @@ const LATIN_END = /[A-Za-z][A-Za-z0-9 .,:;/_@&'+-]*$/;
 export function toReadingOrder(items) {
   const text = items.map((i) => i.text).join('');
   if (text.length !== items.length) return [...items].reverse();
+  if (ALL_LATIN.test(text)) return items.map(asLatin);
   const lead = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');
   const end = text.length - lead.length;
   const units = [];
   let at = 0;
   for (const run of text.slice(0, end).matchAll(LEFT_TO_RIGHT)) {
     for (; at < run.index; at++) units.push([items[at]]);
-    units.push(items.slice(at, at + run[0].length));
+    units.push(items.slice(at, at + run[0].length).map(asLatin));
     at += run[0].length;
   }
   for (; at < end; at++) units.push([items[at]]);

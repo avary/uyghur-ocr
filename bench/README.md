@@ -8,6 +8,7 @@ CHROMIUM_PATH=/path/to/chromium npm run bench              # 10 pages, clean + d
 npm run bench -- --pages 30 --lexicon wiki
 npm run bench -- --conditions shadow,faded,table          # poor photos and scans
 npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png + name.gt.txt
+npm run bench -- --reader tesseract                       # the app's second reader
 ```
 
 `CHROMIUM_PATH` is only needed when Playwright's own browser is not installed.
@@ -21,10 +22,11 @@ npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png
   `clean`, `degraded` (blur, reduced contrast, 0.6° rotation, JPEG q55), `shadow`
   (half the page in shadow), `faded` (pale ink on grey paper) or `table`
   (photographed at an angle on a dark table).
-- **Cleaning**: each page goes through the app's own cleaning (`src/preprocess/`)
-  first; `--no-prepare` skips it. Until 2026-12-22 the benchmark always skipped it,
-  which is how the shadow problem below went unnoticed.
-- **OCR**: tesseract.js with the app's model.
+- **OCR**: the app's line reader (`src/ocr/neural/`), on the picture as it is.
+  `--reader tesseract` measures the way the app falls back to: tesseract.js with
+  the app's model, after the app's own page cleaning (`src/preprocess/`;
+  `--no-prepare` skips it. Until 2026-12-22 the benchmark always skipped it, which
+  is how the shadow problem below went unnoticed).
 - **Metrics**: CER/WER with unit-cost Levenshtein after safe normalisation
   (whitespace and line breaks ignored). For the correction engine, OCR words
   are aligned to reference words; *recall* = wrong words flagged, *precision* =

@@ -43,6 +43,33 @@ describe('toReadingOrder', () => {
     expect(read('نەۈي 1,250.50 ۇب')).toBe('بۇ 1,250.50 يۈەن');
   });
 
+  it('keeps figures with the Latin letters they are written to', () => {
+    expect(read('راب 5G')).toBe('5G بار');
+    expect(read('رەۋ 1.5GB ۇئ')).toBe('ئۇ 1.5GB ۋەر');
+    expect(read('ىس 120km/h ۇئ')).toBe('ئۇ 120km/h سى');
+  });
+
+  it('keeps a whole address, and a list of Latin words with Uyghur commas', () => {
+    expect(read('اد www.idirak.com/ocr?a=1&b=2')).toBe('www.idirak.com/ocr?a=1&b=2 دا');
+    expect(read('ەۋ Apple، Google، Intel')).toBe('Apple، Google، Intel ۋە');
+    // Here the comma stands before the number: that part runs from right to left.
+    expect(read('ڭىن NASA ،2019')).toBe('2019، NASA نىڭ');
+  });
+
+  it('keeps brackets with the Latin words before them, and turns them the right way', () => {
+    // The reader names a bracket as in Uyghur text, whatever stands in it.
+    expect(read('ڭىن BBC )British Broadcasting(')).toBe('BBC (British Broadcasting) نىڭ');
+    expect(read('ىن Windows 11 )64-bit( ۇئ')).toBe('ئۇ Windows 11 (64-bit) نى');
+    expect(read('اد )NASA( ۇئ')).toBe('ئۇ (NASA) دا');
+    expect(read('ىتىزېگ »Huffington Post«')).toBe('«Huffington Post» گېزىتى');
+  });
+
+  it('reads a line without a Uyghur letter from left to right', () => {
+    expect(read('A line of English )with an aside(.')).toBe('A line of English (with an aside).');
+    // ... but not the end of a Uyghur sentence, with its full stop on the left.
+    expect(read('.Minecraft')).toBe('Minecraft.');
+  });
+
   it('reads a range or a percentage at the start of a line from left to right', () => {
     expect(read('ادىللىي 1958-1960')).toBe('1958-1960 يىللىدا');
     expect(read('25%')).toBe('25%');

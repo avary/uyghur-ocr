@@ -1247,7 +1247,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
 
     try {
       // Send the preprocessed image where we have one — it is the same image
-      // Tesseract saw, deskewed and cleaned, which helps the vision model too.
+      // the reader saw, cleaned if that helped it, which helps the vision model too.
       const source = preprocessInfo?.dataUrl ?? image;
 
       const result = await transcribeWithVisionModel({ image: source, language });

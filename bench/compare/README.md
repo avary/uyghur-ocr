@@ -2,8 +2,9 @@
 
 The scripts behind [docs/ocr-comparison.md](../../docs/ocr-comparison.md). Every
 tool reads the same pictures, and the same script counts the mistakes. The
-pictures come out the same every time, down to the pixel, so anyone can check
-our numbers, add a tool, or measure a new version of theirs.
+pictures come out the same every time, down to the pixel (with the same browser:
+ours was Chromium 158), so anyone can check our numbers, add a tool, or measure a
+new version of theirs.
 
 ## 1. The pictures
 

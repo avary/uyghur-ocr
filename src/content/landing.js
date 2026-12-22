@@ -57,8 +57,8 @@ export const features = {
       id: 'script',
       title: { ug: 'ئۇيغۇر يېزىقى ئۈچۈن ياسالغان', en: 'Built for Uyghur Arabic script' },
       text: {
-        ug: 'ئۇيغۇرچە تىل مودېلى، 60 مىڭ سۆزلۈك لۇغەت ۋە ئىملا تەكلىپلىرى بىلەن',
-        en: 'A Uyghur language model, a 60,000-word lexicon and spelling suggestions.',
+        ug: 'ئۇيغۇرچە ئوقۇش ئۈچۈن تەربىيىلەنگەن مودېل، 60 مىڭ سۆزلۈك لۇغەت ۋە ئىملا تەكلىپلىرى بىلەن',
+        en: 'A reader taught on printed Uyghur, a 60,000-word lexicon and spelling suggestions.',
       },
     },
     {
@@ -141,8 +141,8 @@ export const why = {
       id: 'accuracy',
       title: { ug: 'ئۇيغۇر يېزىقىدا توغرا', en: 'Accurate on Uyghur script' },
       text: {
-        ug: 'ئۆتۈپ كەتكەن قۇرلارنى قايتا ئوقۇيدۇ، ئېھتىماللىق خاتالىقلارنى بەلگىلەپ تۈزىتىش تەكلىپ قىلىدۇ',
-        en: 'Re-reads lines the engine skips, and flags likely errors with Uyghur-aware suggestions.',
+        ug: 'سىكاننېرلانغان بەتلەرنى، تېلېفوندا تارتىلغان رەسىملەرنى ۋە گېزىت ئىستونلىرىنى ئوقۇيدۇ، ئېھتىماللىق خاتالىقلارنى بەلگىلەپ تۈزىتىش تەكلىپ قىلىدۇ',
+        en: 'Reads scans, phone photos and newspaper columns, and flags likely errors with Uyghur-aware suggestions.',
       },
     },
     {

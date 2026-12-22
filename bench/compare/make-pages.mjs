@@ -62,7 +62,16 @@ function sentences(seed) {
 
 const escaped = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const block = (kind, text) => ({ kind, text });
-const html = (blocks) => blocks.map(({ kind, text }) => `<div class="${kind}">${escaped(text)}</div>`).join('');
+
+/**
+ * Fonts in which Chromium 158 puts the extra space of some justified lines inside
+ * the words rather than between them. No printer does that, so in these fonts
+ * every word gets a box of its own. The others are drawn right without it.
+ */
+const WORD_BY_WORD = new Set(['ALKATIP_Tuz', 'ALKATIP_Elipbe']);
+const boxed = (text) => text.split(' ').map((word) => word.replace(/[^-]+-*|-+/g, '<b>$&</b>')).join(' ');
+const html = (blocks, font) => blocks
+  .map(({ kind, text }) => `<div class="${kind}">${WORD_BY_WORD.has(font) ? boxed(escaped(text)) : escaped(text)}</div>`).join('');
 
 /** Pages of about 130 words: a book page, two newspaper columns, a page with a list. */
 const PAGES = {
@@ -187,6 +196,7 @@ async function draw(browser, { file, font, css, style, body, text, viewport }) {
     @font-face{font-family:L;src:url(data:font/ttf;base64,${data})}
     body{margin:0;background:#fff}
     #p{direction:rtl;font-family:L;color:#111;background:#fff;${css}}
+    b{display:inline-block;text-indent:0;font-weight:inherit}
     ${style}</style><div id="p">${body}</div>`);
   await page.evaluate(() => document.fonts.ready);
   await page.locator('#p').screenshot({ path: `${file}.png` });
@@ -202,7 +212,8 @@ for (const font of FONTS) {
   for (const [layout, { css, make }] of Object.entries(PAGES)) {
     const blocks = make(source);
     const columns = blocks.filter((b) => b.kind === 'col');
-    const body = html(blocks.filter((b) => b.kind !== 'col')) + (columns.length ? `<div class="cols">${html(columns)}</div>` : '');
+    const body = html(blocks.filter((b) => b.kind !== 'col'), font)
+      + (columns.length ? `<div class="cols">${html(columns, font)}</div>` : '');
     await draw(browser, {
       file: join(out, 'clean', `${layout}-${font}`), font, css, style: PAGE_STYLE, body,
       text: blocks.map((b) => b.text), viewport: { width: 1500, height: 1200 },
@@ -215,7 +226,7 @@ if (storyFile) {
   for (const [i, font] of FONTS.entries()) {
     const blocks = pageOf(i);
     await draw(browser, {
-      file: join(out, 'clean', `story-${font}`), font, css: PAGES.book.css, style: PAGE_STYLE, body: html(blocks),
+      file: join(out, 'clean', `story-${font}`), font, css: PAGES.book.css, style: PAGE_STYLE, body: html(blocks, font),
       text: blocks.map((b) => b.text), viewport: { width: 1500, height: 1200 },
     });
   }
@@ -225,7 +236,7 @@ const more = sentences(777);
 for (const [layout, { fonts, css, make }] of Object.entries(LARGE)) {
   for (const font of fonts) {
     const parts = make(more);
-    const body = parts.map((part) => (Array.isArray(part) ? `<div class="cols">${html(part)}</div>` : html([part]))).join('');
+    const body = parts.map((part) => (Array.isArray(part) ? `<div class="cols">${html(part, font)}</div>` : html([part], font))).join('');
     await draw(browser, {
       file: join(out, 'large', `clean-${layout}-${font}`), font, css: `overflow:hidden;box-sizing:content-box;${css}`, style: LARGE_STYLE, body,
       text: parts.flat().map((b) => b.text), viewport: { width: 3100, height: 2000 },
