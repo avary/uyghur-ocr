@@ -126,6 +126,21 @@ describe('assemblePage', () => {
     expect(assemblePage([], [])).toEqual({ text: '', confidence: 0, lines: [], columns: 0 });
   });
 
+  it('shows a word it is not sure of where there is no other', () => {
+    const boxes = [box(20, 380, 40), box(20, 380, 90)];
+    const doubtful = [word('نۆۋەتچى', 100, 380, 0.28)];
+    expect(assemblePage(boxes, [doubtful, []]).text).toBe('نۆۋەتچى');
+    // A figure next to it is not text enough to leave it out.
+    expect(assemblePage(boxes, [doubtful, [word('9', 200, 220, 0.8)]]).text).toBe('نۆۋەتچى\n9');
+    expect(assemblePage(boxes, [[word('نۆۋەتچى', 100, 380, 0.15)], [word('يا', 200, 220, 0.35)]]).text).toBe('');
+  });
+
+  it('takes brackets and dots by themselves for a pattern', () => {
+    const boxes = [box(20, 380, 40)];
+    expect(assemblePage(boxes, [[word(')', 100, 120), word('%%', 150, 180)]])).toEqual({ text: '', confidence: 0, lines: [], columns: 0 });
+    expect(assemblePage(boxes, [[word('(9)', 100, 120)]]).text).toBe('(9)');
+  });
+
   it('says for each word of a table in which cell it stands', () => {
     // Six rows of three columns, each found as one line; its words begin at 380, 250 and 100.
     const rows = [[60, 40, 50], [80, 30, 45], [50, 55, 60], [70, 45, 35], [65, 50, 55], [75, 35, 40]];
@@ -240,6 +255,36 @@ describe('createReader', () => {
       expect(Math.max(...boxes.map((box) => box.cy))).toBeGreaterThan(2450);
       expect(boxes.every((box) => Math.abs(box.cx - 320) < 8 && box.width > 480)).toBe(true);
     }
+  });
+
+  it('looks for large letters from far away, where there may be any', async () => {
+    const sizes = [];
+    /** Sees two lines: one 60 pixels high in the smallest picture, one 16. */
+    const finder = {
+      inputNames: ['in'],
+      outputNames: ['out'],
+      run: async ({ in: { dims: [, , height, width] } }) => {
+        sizes.push(width);
+        const data = new Float32Array(width * height);
+        const mark = (from, to) => { for (let y = from; y < to; y++) data.fill(0.9, y * width + 40, y * width + 280); };
+        mark(20, 60);
+        mark(110, 118);
+        return { out: { data, dims: [1, 1, height, width] } };
+      },
+      release: async () => {},
+    };
+    const Tensor = class { constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } };
+    const reader = createReader({ ort: { Tensor, InferenceSession: { create: async () => finder } }, finder: 'finder', lines: 'lines', classes: [''] });
+    const found = await reader.findLarge(page(1600, 800, []));
+    expect(sizes.splice(0)).toEqual([320]);
+    expect(found).toHaveLength(1);
+    // On the picture as it is.
+    expect(found[0].cy).toBeCloseTo(200, -1);
+    expect(found[0].width).toBeGreaterThan(1200);
+    // In a small picture no letter is too large, but when nothing was seen, it is worth a try.
+    expect(await reader.findLarge(page(500, 250, []))).toEqual([]);
+    expect(sizes).toEqual([]);
+    expect(await reader.findLarge(page(500, 250, []), true)).toHaveLength(1);
   });
 
   it('reads the picture itself as one line when the finder sees nothing', async () => {

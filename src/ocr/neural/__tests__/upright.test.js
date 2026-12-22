@@ -71,6 +71,7 @@ describe('openPage', () => {
   function readerFor(turn, { boxes = turn % 2 ? level.map((b) => turnBox(b, { width: HEIGHT, height: WIDTH }, 1)).map((b) => ({ ...b, width: 20, height: 200 })) : level, sure = 0.95, unsure = 0.2 } = {}) {
     return {
       find: vi.fn(async () => boxes),
+      findLarge: vi.fn(async () => []),
       read: vi.fn(async (cut) => {
         const turned = ((Math.round(-cut.box.angle / QUARTER) % 4) + 4) % 4;
         const onPage = cut.box.width > cut.box.height;

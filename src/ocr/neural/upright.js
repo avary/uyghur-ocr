@@ -7,6 +7,7 @@
  * settle which way is up.
  */
 import { readTurned, turnBox } from './boxes';
+import { withLargeLetters } from './large';
 import { confidenceOf, cutLine, cutPage } from './reader';
 
 /** An upright line is read with at least this confidence, except for a very poor one. */
@@ -34,7 +35,7 @@ const isLine = (box) => length(box) >= LINE * Math.min(box.width, box.height);
  *   found: the lines that have been read already
  */
 export async function openPage(reader, image) {
-  const boxes = await reader.find(image);
+  const boxes = await withLargeLetters(reader, image, await reader.find(image));
   const lines = boxes.filter(isLine).sort((a, b) => length(b) - length(a));
   const onEnd = lines.reduce((sum, box) => sum + (box.height > box.width ? 1 : -1) * length(box), 0) > 0;
 

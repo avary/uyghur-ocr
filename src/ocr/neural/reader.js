@@ -13,7 +13,7 @@
 
 import { likeliestLetters } from './beam';
 import { findBoxes, isInside, joinPieces, outerBox, partOf } from './boxes';
-import { closerLook, columnGaps, inkOf, lineInput, pageInput } from './crop';
+import { closerLook, columnGaps, FINDER_SIZE, inkOf, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
 import { cutAtGutters } from './gutters';
 import { habitsOf, scoresOf, traceOf } from './habits';
@@ -33,8 +33,22 @@ const MIN_WHITE = 0.6;
 /** A box over two columns is at least this long, in line heights. */
 const MIN_JOINED = 11;
 
-/** Below this a "line" is a pattern or a picture, not text. */
+/** Large letters are looked for with the picture this small (longest side, in pixels) ... */
+const FAR = 320;
+
+/** ... and this high (pixels) they have to be then: from near, four times as much. */
+const LARGE = 40;
+
+/** Below this a "line" is a pattern or a picture, not text ... */
 const MIN_CONFIDENCE = 0.4;
+
+/**
+ * ... on a page. A word by itself, on a sign or a cover, is often read rightly and
+ * with more doubt than that. Where there is no other, it is better than nothing if
+ * it is as sure and as long (letters) as this.
+ */
+const MIN_ALONE = 0.2;
+const WORD = 3;
 
 /**
  * A line cut out of the picture, ready for the reader. Plain data, so that it
@@ -84,6 +98,16 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
     bbox: round(outerBox(partOf(box, from * STEP * scale, (to + 1) * STEP * scale))),
   }));
 
+  /** Tilted boxes round what the finder sees in a picture this large. */
+  const look = async (image, longest) => {
+    const input = pageInput(image, longest);
+    const map = await run(finder, input);
+    return findBoxes(
+      { data: map.data, width: input.width, height: input.height },
+      { scaleX: input.scaleX, scaleY: input.scaleY },
+    );
+  };
+
   const run = async (model, { data, width, height }) => {
     const session = await start(model);
     const input = new ort.Tensor('float32', data, [1, 3, height, width]);
@@ -101,23 +125,28 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
      * @returns {Promise<import('./boxes').TiltedBox[]>}
      */
     async find(image) {
-      const look = async (longest) => {
-        const input = pageInput(image, longest);
-        const map = await run(finder, input);
-        return findBoxes(
-          { data: map.data, width: input.width, height: input.height },
-          { scaleX: input.scaleX, scaleY: input.scaleY },
-        );
-      };
-      const boxes = await look();
+      const boxes = await look(image);
       const closer = closerLook(image, median(boxes.map((box) => Math.min(box.width, box.height))));
       if (!closer) return boxes;
       try {
-        return await look(closer);
+        return await look(image, closer);
       } catch {
         // A small device may not have the memory for it.
         return boxes;
       }
+    },
+
+    /**
+     * Large lines only, seen from far away. See large.js.
+     * @param {{data: Uint8ClampedArray, width: number, height: number}} image  RGBA
+     * @param {boolean} [always]  in a small picture as well, where letters are not that large
+     * @returns {Promise<import('./boxes').TiltedBox[]>}
+     */
+    async findLarge(image, always = false) {
+      const longest = Math.max(image.width, image.height);
+      if (Math.min(FINDER_SIZE, longest) < (always ? 1 : 2) * FAR) return [];
+      const large = (LARGE * longest) / FAR;
+      return (await look(image, FAR)).filter((box) => Math.min(box.width, box.height) >= large);
     },
 
     /**
@@ -261,7 +290,7 @@ export function toLines(image, boxes) {
 export function assemblePage(boxes, found, layout) {
   // Order only what turned out to be text: a pattern the finder took for a
   // line must not open a gutter or a paragraph.
-  const kept = boxes.map((_, i) => i).filter((i) => found[i]?.length && confidenceOf(found[i]) >= MIN_CONFIDENCE);
+  const kept = textAmong(found.map((words) => words ?? []));
   const { rows, columns, cells } = readingOrder(kept.map((i) => withoutLeaders(boxes[i], found[i])), layout);
   const lines = rows.map((row) => {
     const items = row.items.map((k) => kept[k]);
@@ -280,6 +309,17 @@ export function assemblePage(boxes, found, layout) {
     lines,
     columns,
   };
+}
+
+/** Which of the lines read are text. */
+function textAmong(found) {
+  const letters = (words) => (words.map((word) => word.text).join('').match(/\p{L}/gu) ?? []).length;
+  const all = found.map((_, i) => i).filter((i) => found[i].length);
+  const sure = all.filter((i) => confidenceOf(found[i]) >= MIN_CONFIDENCE);
+  const kept = sure.some((i) => letters(found[i]) >= WORD) ? sure
+    : all.filter((i) => sure.includes(i) || (letters(found[i]) >= WORD && confidenceOf(found[i]) >= MIN_ALONE));
+  // Brackets and dots, and nothing else: a pattern.
+  return kept.some((i) => found[i].some((word) => /[\p{L}\p{N}]/u.test(word.text))) ? kept : [];
 }
 
 /** How far from the left end of a box, in pixels, is the middle of this one? */
