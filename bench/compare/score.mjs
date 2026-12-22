@@ -11,8 +11,8 @@
  * made up than there is. A picture a tool gave no file for is left out for that
  * tool and counted in square brackets.
  *
- * Words in the wrong order are wrong words. The row "in whatever order" shows how
- * many were not read at all, for tools that mix up the columns of a newspaper.
+ * Words in the wrong order are wrong words. The row "order of words not counted" shows
+ * how many were not read at all, for tools that mix up the columns of a newspaper.
  *
  * What counts as the same is in comparedWords (bench/metrics.js).
  */

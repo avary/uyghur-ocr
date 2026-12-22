@@ -86,13 +86,49 @@ describe('cellsOf', () => {
       boxes.push(say(`n${r + 1}`, 888, 138 + 90 * r, 120, r ? [] : [-19]));
       for (let i = 0; i < 3; i++) boxes.push(say(`s${r + 1}.${i + 1}`, 588, 138 + 90 * r + 26 * i, i < 2 ? 400 : 150, r === 3 && i === 2 ? [19] : r || i ? [] : [-19]));
     }
-    expect(text(boxes)).toEqual(['name+say', ...[1, 2, 3, 4].flatMap((r) => [`n${r}+s${r}.1`, `s${r}.2`, `s${r}.3`])]);
+    expect(text(boxes)).toEqual(['name+say', ...[1, 2, 3, 4].flatMap((r) => [`n${r}`, `s${r}.1`, `s${r}.2`, `s${r}.3`])]);
+  });
+
+  /** Such a table where only the first and the last line and the heads have borders. */
+  const fewBorders = (rows) => {
+    const boxes = table(rows, { borders: false });
+    const [first, last] = [boxes[0].cy, Math.max(...boxes.map((box) => box.cy))];
+    return boxes.map((box) => ({ ...box, borders: [box.cy === first && -17, box.cy === first && 17, box.cy === last && 17].filter(Boolean) }));
+  };
+  const HEADS = [[80], [90], [70]];
+
+  it('takes the cells of a table with three lines apart, where its rows stand apart', () => {
+    const boxes = fewBorders([HEADS, ...ROWS]);
+    expect(cellsOf(layOut(boxes).lines).map((part) => part.map(({ index }) => boxes[index].name).sort().join('+'))).toEqual([
+      'a1+b1+c1', 'a2', 'b2.1+b2.2', 'c2', 'a3.1+a3.2', 'b3', 'c3.1+c3.2+c3.3', 'a4+b4+c4', 'a5.1+a5.2', 'b5.1+b5.2', 'c5',
+    ]);
+  });
+
+  it('does not take groups of rows for rows', () => {
+    // Every third row stands apart from the next, and no place is empty.
+    const rows = Array.from({ length: 9 }, (_, r) => [90, 60 + 10 * r, 120]).flatMap((row, r) => row.map((length, c) => ({
+      name: `${'abc'[c]}${r}`, cx: 888 - 300 * c - length / 2, cy: 100 + 26 * r + 12 * Math.floor(r / 3), width: length, height: HEIGHT, angle: 0, borders: r === 0 ? [-17, 17] : r === 8 ? [17] : [],
+    })));
+    expect(text(rows)).toEqual(Array.from({ length: 9 }, (_, r) => `a${r}+b${r}+c${r}`));
+  });
+
+  it('does not take a paragraph of a cell for a row', () => {
+    // Between printed borders one cell holds two paragraphs, and the others a line each.
+    const say = (name, x1, cy, length, borders = []) => ({ name, cx: x1 - length / 2, cy, width: length, height: HEIGHT, angle: 0, borders });
+    const row = (r) => {
+      const top = 100 + 160 * r;
+      return [
+        say(`a${r}`, 888, top + 20, 90, [-20]), say(`b${r}`, 288, top + 20, 100, [-20]),
+        ...[20, 46, 82, 108].map((y, i) => say(`p${r}.${i + 1}`, 588, top + y, i % 2 ? 150 : 280, i === 0 ? [-20] : i === 3 ? [20] : [])),
+      ];
+    };
+    expect(text([...row(0), ...row(1)])).toEqual([0, 1].flatMap((r) => [`a${r}`, `p${r}.1`, `p${r}.2`, `p${r}.3`, `p${r}.4`, `b${r}`]));
   });
 
   it('has nothing to take apart without borders', () => {
     const { lines } = layOut(table(ROWS, { borders: false }));
     expect(cellsOf(lines)).toEqual([lines]);
-    expect(cellsOf([])).toEqual([[]]);
+    expect(cellsOf([])).toEqual([]);
   });
 
   it('takes borders for one that are seen a little higher and lower', () => {

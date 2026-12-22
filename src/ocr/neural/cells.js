@@ -4,10 +4,12 @@
  * A row of a table is read across, cell by cell. Where a cell holds several
  * lines, all of them come before the next cell: lines on the same height in
  * two cells have nothing to do with each other. Where a row begins and ends
- * only the printed lines tell, so this looks at tables that have some.
+ * the printed lines tell, so this looks at tables that have some.
  *
  * Many tables have few: one above, one under the heads of the columns and one
- * below. Between those stand many rows, not the lines of one.
+ * below. Between those stand many rows, not the lines of one. If their cells
+ * hold several lines, more white between the rows than in the cells tells
+ * where the next one begins.
  *
  * Pure geometry, tested with drawn pages.
  *
@@ -35,35 +37,85 @@ const EMPTY_PLACES = 1 / 6;
 const APART = 1.5;
 
 /**
+ * From one row to the next it is this many times as far as from line to line in a
+ * cell. That is the smallest step from one line down to another, but for this share
+ * of them: two may be so near by mistake.
+ */
+const ROW_GAP = 1.2;
+const TOO_NEAR = 0.05;
+
+/** At least this share of such rows have something in two columns or more: a paragraph of its own in one cell is no row. */
+const FILLED = 0.75;
+
+/**
+ * What stands between the borders of a table?
+ * @param {LevelLine[]} lines  of one column, or a table, from top to bottom
+ * @returns {{borders: number[], bands: Array<{lines: LevelLine[], cells: LevelLine[][]}>}}
+ *   the borders (y), printed ones and white that is as good, and what is above the
+ *   first, between each two, and below the last. `cells`: the cells there, if each
+ *   holds lines that belong together
+ */
+export function bandsOf(lines) {
+  const height = median(lines.map((line) => line.height));
+  const printed = printedBorders(lines, height);
+  const white = between(lines, printed).slice(1, -1).flatMap((band) => whiteBorders(columnsOf(band.lines, OVERLAP * height)));
+  for (const borders of white.length ? [[...printed, ...white].sort((a, b) => a - b), printed] : [printed]) {
+    const bands = between(lines, borders);
+    const high = bands.slice(1, -1).flatMap((band) => {
+      const cells = columnsOf(band.lines, OVERLAP * height);
+      return cells.length > 1 && cells.some((cell) => rowsOf(cell).length > 1) ? [{ band, cells, ...placesOf(cells) }] : [];
+    });
+    const sum = (key) => high.reduce((n, row) => n + row[key], 0);
+    if (high.length && sum('empty') >= EMPTY_PLACES * sum('places')) {
+      for (const { band, cells } of high) band.cells = cells;
+      return { borders, bands };
+    }
+  }
+  return { borders: printed, bands: between(lines, printed) };
+}
+
+/** How high the printed borders of these lines run, if they are enough for a table. */
+function printedBorders(lines, height) {
+  const seen = [];
+  for (const y of lines.flatMap((line) => line.borders).sort((a, b) => a - b)) {
+    const last = seen[seen.length - 1];
+    if (last && y - last.to < SAME_BORDER * height) last.to = y;
+    else seen.push({ from: y, to: y });
+  }
+  return seen.length < MIN_BORDERS ? [] : seen.map(({ from, to }) => (from + to) / 2);
+}
+
+/** Where rows stand apart there is white across all columns, as good as a border. */
+function whiteBorders(columns) {
+  if (columns.length < 2) return [];
+  const steps = columns.flatMap((column) => stepsOf(rowsOf(column).map(([line]) => line))).sort((a, b) => a - b);
+  const near = steps[Math.floor(TOO_NEAR * steps.length)];
+  const lines = columns.flat().sort((a, b) => a.y - b.y);
+  const borders = stepsOf(lines).flatMap((step, i) => (step > ROW_GAP * near ? [lines[i].y + step / 2] : []));
+  const rows = columns.map((column) => between(column, borders)).reduce((sum, bands) => bands.map(({ lines: own }, i) => (sum[i] ?? 0) + (own.length ? 1 : 0)), []);
+  return rows.filter((filled) => filled > 1).length < FILLED * rows.length ? [] : borders;
+}
+
+/** What is above the first border, between each two, and below the last. */
+function between(lines, borders) {
+  const bands = Array.from({ length: borders.length + 1 }, () => ({ lines: [], cells: [] }));
+  for (const line of lines) bands[borders.filter((y) => y < line.y).length].lines.push(line);
+  return bands;
+}
+
+/** How far it is from each line down to the next. */
+const stepsOf = (lines) => lines.slice(1).map((line, i) => line.y - lines[i].y);
+
+/**
  * Take the cells of a table apart, where they hold several lines.
  * @param {LevelLine[]} lines  of one column, or a table, from top to bottom
  * @returns {LevelLine[][]}  what is to be read one after the other
  */
 export function cellsOf(lines) {
-  const height = median(lines.map((line) => line.height));
-  const borders = [];
-  for (const y of lines.flatMap((line) => line.borders).sort((a, b) => a - b)) {
-    const last = borders[borders.length - 1];
-    if (last && y - last.to < SAME_BORDER * height) last.to = y;
-    else borders.push({ from: y, to: y });
-  }
-  if (borders.length < MIN_BORDERS) return [lines];
-
-  // What is above the first border, between each two, and below the last.
-  const stretches = Array.from({ length: borders.length + 1 }, () => []);
-  for (const line of lines) stretches[borders.filter(({ from, to }) => (from + to) / 2 < line.y).length].push(line);
-  const rows = stretches.map((row, i) => {
-    const cells = i > 0 && i < borders.length ? columnsOf(row, OVERLAP * height) : [row];
-    const isHigh = cells.length > 1 && cells.some((cell) => rowsOf(cell).length > 1);
-    return isHigh ? { cells, ...placesOf(cells) } : { cells: [row], places: 0, empty: 0 };
-  });
-  const sum = (key) => rows.reduce((n, row) => n + row[key], 0);
-  if (!sum('places') || sum('empty') < EMPTY_PLACES * sum('places')) return [lines];
-
   const parts = [[]];
-  for (const { cells, places } of rows) {
-    if (places) parts.push(...cells, []);
-    else parts[parts.length - 1].push(...cells[0]);
+  for (const { lines: across, cells } of bandsOf(lines).bands) {
+    if (cells.length) parts.push(...cells, []);
+    else parts[parts.length - 1].push(...across);
   }
   return parts.filter((part) => part.length);
 }
@@ -84,7 +136,7 @@ function columnsOf(lines, overlap) {
 /** How many lines there is room for in cells that stand beside each other, and how many are missing. */
 function placesOf(cells) {
   const each = cells.map(rowsOf);
-  const steps = each.flatMap((rows) => rows.slice(1).map((row, i) => row[0].y - rows[i][0].y));
+  const steps = each.flatMap((rows) => stepsOf(rows.map(([line]) => line)));
   const places = rowsOf(cells.flat().sort((a, b) => a.y - b.y)).length * cells.length;
   const isApart = steps.some((step) => step > APART * median(steps));
   return { places, empty: isApart ? 0 : places - each.flat().length };

@@ -122,12 +122,12 @@ const NEAR_ROWS = 5;
 /** What is less than this many line heights higher or lower stands beside it. */
 const BESIDE = 0.8;
 
-const overlap = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from);
-const middleOf = (line) => (line.x0 + line.x1) / 2;
+export const overlap = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from);
+export const middleOf = (line) => (line.x0 + line.x1) / 2;
 /** Do these lines stand in cells with a printed border? */
 const isTable = (lines) => lines.filter((line) => line.borders.length).length >= IN_CELLS * lines.length;
 /** Does a gutter pass this line? One that begins beside it does. */
-const passes = ({ top, bottom }, { y, height }) => y > top - SAME_ROW * height && y < bottom + SAME_ROW * height;
+export const passes = ({ top, bottom }, { y, height }) => y > top - SAME_ROW * height && y < bottom + SAME_ROW * height;
 
 /**
  * Gutters so high that they need no other sign, however narrow, and the white
@@ -176,7 +176,7 @@ export function tallGutters(ink) {
 }
 
 /** The nearest word on the same row that ends before this one begins. */
-function wordBefore(words, at) {
+export function wordBefore(words, at) {
   const word = words[at];
   let best = null;
   for (const step of [-1, 1]) {
@@ -188,7 +188,7 @@ function wordBefore(words, at) {
 }
 
 /** Follow the white up and down from word `start`, narrowing it to what the others leave free. */
-function followWhite(words, start, space, least) {
+export function followWhite(words, start, space, least) {
   const strip = { ...space };
   const walk = (step) => {
     let at = start;

@@ -20,6 +20,7 @@
 import { cellsOf } from './cells';
 import { findGutters, headlineRows, liesAcross, standsAlone, tallGutters } from './gutters';
 import { layOut, median, SAME_ROW } from './level';
+import { tablesOf } from './tables';
 
 /** A new paragraph: this many times the usual distance to the line above. */
 const PARAGRAPH_GAP = 1.45;
@@ -33,19 +34,25 @@ const SIZE_CHANGE = 1.45;
  * @param {'rtl'|'ltr'} [options.direction]
  * @param {boolean} [options.across]  read every row from edge to edge, whatever
  *   gutters there are: couplets stand in two columns too
- * @returns {{rows: Array<{items: number[], paragraph: boolean}>, columns: number}}
+ * @returns {{rows: Array<{items: number[], paragraph: boolean}>, columns: number, cells: Map<number, import('./tables').CellPart[]>}}
  *   rows in reading order: `items` are indices into `boxes`, first read first;
  *   `paragraph` says that a new paragraph starts here. `columns` is the most
- *   that stand side by side
+ *   that stand side by side; `cells` tells for the boxes of a table which part of
+ *   them stands in which cell
  */
 export function readingOrder(boxes, { direction = 'rtl', across = false } = {}) {
   // On a level page, with "read first" always on the right.
   const { lines, ink } = layOut(boxes, direction);
   const inRows = (part) => cellsOf(part).flatMap(toRows);
-  if (across) return { rows: inRows(lines), columns: 1 };
+  if (across) return { rows: inRows(lines), columns: 1, cells: tablesOf(lines, ink) };
   const tall = tallGutters(ink);
   const { parts, columns } = split(lines, { tall, sure: findGutters(lines, tall) });
-  return { rows: parts.flatMap(inRows), columns };
+  const cells = new Map();
+  for (const part of parts) {
+    const next = 1 + Math.max(-1, ...[...cells.values()].flat().map((cell) => cell.table));
+    for (const [index, places] of tablesOf(part, ink, next)) cells.set(index, places);
+  }
+  return { rows: parts.flatMap(inRows), columns, cells };
 }
 
 /**

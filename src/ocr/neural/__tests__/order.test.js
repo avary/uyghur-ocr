@@ -201,8 +201,8 @@ describe('readingOrder', () => {
   });
 
   it('copes with nothing and with one box', () => {
-    expect(readingOrder([])).toEqual({ rows: [], columns: 0 });
-    expect(readingOrder([line(0, 10, 10)])).toEqual({ rows: [{ items: [0], paragraph: true }], columns: 1 });
+    expect(readingOrder([])).toEqual({ rows: [], columns: 0, cells: new Map() });
+    expect(readingOrder([line(0, 10, 10)])).toEqual({ rows: [{ items: [0], paragraph: true }], columns: 1, cells: new Map() });
   });
 
   it('counts the columns that stand side by side', () => {

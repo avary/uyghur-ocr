@@ -135,6 +135,22 @@ describe('alignText', () => {
     expect(aligned.lines[0].words[0].bbox).toEqual(doc.lines[0].bbox);
   });
 
+  it('keeps the cells of a table apart when words are added or taken away', () => {
+    const result = ocrResult();
+    const at = (text, column, i) => ({ text, confidence: 90, bbox: { x0: 800 - 100 * i, y0: 100, x1: 880 - 100 * i, y1: 160 }, cell: { table: 0, row: 0, column } });
+    result.lines[0].words = [at('شەھەر', 0, 0), at('ئۈرۈمچى', 0, 1), at('نوپۇس', 1, 2), at('3', 1, 3), at('يىل', 2, 4)];
+    const cells = (text) => alignText(fromResult(result), `${text}\nكىتاب`).lines[0].words.map((w) => [w.cell.column, w.text]);
+    expect(cells('شەھەر ئۈرۈمچى نوپۇسى 3 يىل')).toEqual([[0, 'شەھەر'], [0, 'ئۈرۈمچى'], [1, 'نوپۇسى'], [1, '3'], [2, 'يىل']]);
+    expect(cells('شەھەر ئۈرۈمچى نوپۇس 3 مىليون يىل')).toEqual([[0, 'شەھەر ئۈرۈمچى'], [1, 'نوپۇس 3 مىليون'], [2, 'يىل']]);
+    expect(cells('شەھەر نوپۇس 3 يىل')).toEqual([[0, 'شەھەر'], [1, 'نوپۇس 3'], [2, 'يىل']]);
+    expect(cells('شەھەر ئۈرۈمچى يىل')).toEqual([[0, 'شەھەر ئۈرۈمچى'], [2, 'يىل']]);
+    expect(cells('شەھەر ئۈرۈمچى نوپۇس 3 يىل 2020')).toEqual([[0, 'شەھەر ئۈرۈمچى'], [1, 'نوپۇس 3'], [2, 'يىل 2020']]);
+    // Each span lies over its own cell.
+    const [, second] = alignText(fromResult(result), 'شەھەر ئۈرۈمچى نوپۇس يىل\nكىتاب').lines[0].words;
+    expect(second.bbox).toEqual({ x0: 500, y0: 100, x1: 680, y1: 160 });
+    expect(second.edited).toBe(true);
+  });
+
   it('realigns re-broken lines word by word', () => {
     const doc = fromResult(ocrResult());
     const aligned = alignText(doc, 'ئۇيغۇر\nتىلى\nكىتابلار');

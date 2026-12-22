@@ -237,10 +237,11 @@ export function assemblePage(boxes, found, layout) {
   // Order only what turned out to be text: a pattern the finder took for a
   // line must not open a gutter or a paragraph.
   const kept = boxes.map((_, i) => i).filter((i) => found[i]?.length && confidenceOf(found[i]) >= MIN_CONFIDENCE);
-  const { rows, columns } = readingOrder(kept.map((i) => boxes[i]), layout);
+  const { rows, columns, cells } = readingOrder(kept.map((i) => withoutLeaders(boxes[i], found[i])), layout);
   const lines = rows.map((row) => {
     const items = row.items.map((k) => kept[k]);
-    const words = joinDots(items.flatMap((i) => found[i]));
+    // Dots are joined box by box, to see which are a line, and then across the boxes of the row.
+    const words = joinDots(row.items.flatMap((k) => inCells(joinDots(found[kept[k]]), boxes[kept[k]], cells.get(k))));
     return {
       text: words.map((w) => w.text).join(' '),
       confidence: 100 * confidenceOf(words),
@@ -254,6 +255,39 @@ export function assemblePage(boxes, found, layout) {
     lines,
     columns,
   };
+}
+
+/** How far from the left end of a box, in pixels, is the middle of this one? */
+function placeIn(box, { x0, y0, x1, y1 }) {
+  return ((x0 + x1) / 2 - box.cx) * Math.cos(box.angle) + ((y0 + y1) / 2 - box.cy) * Math.sin(box.angle) + box.width / 2;
+}
+
+/**
+ * Note for each word in which cell of a table it stands.
+ * @param {Array<{bbox: object}>} words  of one box
+ * @param {import('./boxes').TiltedBox} box
+ * @param {import('./tables').CellPart[]} [parts]  of this box
+ */
+export function inCells(words, box, parts) {
+  if (!parts) return words;
+  return words.map((word) => {
+    if (isLeader(word, box)) return word;
+    const at = placeIn(box, word.bbox);
+    const away = ({ from, to }) => Math.max(from - at, at - to, 0);
+    const { table, row, column } = parts.reduce((a, b) => (away(b) < away(a) ? b : a));
+    return { ...word, cell: { table, row, column } };
+  });
+}
+
+/** A dotted line this long (line heights) leads to something, like a page number. */
+const LEADER = 2.5;
+const isLeader = ({ text, bbox }, { height }) => DOTS.test(text) && bbox.x1 - bbox.x0 > LEADER * height;
+
+/** The dots that lead from one column of a table to the next are not in the way of its white. */
+function withoutLeaders(box, words) {
+  const leaders = joinDots(words).filter((word) => isLeader(word, box)).map(({ bbox }) => ({ at: placeIn(box, bbox), half: (bbox.x1 - bbox.x0) / 2 }));
+  if (!leaders.length || !box.ink) return box;
+  return { ...box, ink: box.ink.map((piece) => ({ ...piece, isLeader: leaders.some(({ at, half }) => Math.abs((piece.from + piece.to) / 2 - at) < half) })) };
 }
 
 const DOTS = /^\.+$/;

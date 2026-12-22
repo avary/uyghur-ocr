@@ -15,6 +15,12 @@
  * @property {string} text
  * @property {number} confidence  0-100
  * @property {OcrBox} bbox
+ * @property {OcrCell} [cell]    if it stands in a table
+ *
+ * @typedef {object} OcrCell     where in a table of the page
+ * @property {number} table      which table, from 0
+ * @property {number} row
+ * @property {number} column     0 is the one read first
  *
  * @typedef {object} OcrLine
  * @property {string} text

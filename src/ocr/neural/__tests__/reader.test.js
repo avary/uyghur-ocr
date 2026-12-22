@@ -126,6 +126,33 @@ describe('assemblePage', () => {
     expect(assemblePage([], [])).toEqual({ text: '', confidence: 0, lines: [], columns: 0 });
   });
 
+  it('says for each word of a table in which cell it stands', () => {
+    // Six rows of three columns, each found as one line; its words begin at 380, 250 and 100.
+    const rows = [[60, 40, 50], [80, 30, 45], [50, 55, 60], [70, 45, 35], [65, 50, 55], [75, 35, 40]];
+    const boxes = rows.map((lengths, r) => ({
+      ...box(20, 390, 40 + 30 * r), borders: [], ink: [380, 250, 100].map((right, c) => ({ from: right - lengths[c] - 20, to: right - 20, rule: false })).reverse(),
+    }));
+    const found = rows.map((lengths, r) => [380, 250, 100].map((right, c) => ({ ...word(`${'ئبت'[c]}${r}`, right - lengths[c], right), bbox: { x0: right - lengths[c], x1: right, y0: 30 + 30 * r, y1: 50 + 30 * r } })));
+    const { lines } = assemblePage(boxes, found);
+    expect(lines.map((l) => l.words.map(({ cell }) => `${cell.table}.${cell.row}.${cell.column}`).join(' '))).toEqual(rows.map((_, r) => `0.${r}.0 0.${r}.1 0.${r}.2`));
+    // Lines of text have none.
+    expect(assemblePage([box(20, 380, 40)], [[word('ياخشى', 300, 380)]]).lines[0].words[0]).not.toHaveProperty('cell');
+  });
+
+  it('sees through the dots that lead to a page number', () => {
+    const lengths = [160, 120, 190, 140, 100, 170];
+    const boxes = lengths.map((length, r) => ({
+      ...box(20, 390, 40 + 30 * r), borders: [],
+      // The number, a row of dots, and the heading.
+      ink: [{ from: 6, to: 22, rule: false }, ...Array.from({ length: 10 }, (_, i) => ({ from: 30 + (i * (320 - length)) / 10, to: 34 + (i * (320 - length)) / 10, rule: false })), { from: 360 - length, to: 360, rule: false }],
+    }));
+    const at = (text, x0, x1, r) => ({ ...word(text, x0, x1), bbox: { x0, x1, y0: 30 + 30 * r, y1: 50 + 30 * r } });
+    const found = lengths.map((length, r) => [at('باب', 380 - length, 380, r), at('...', 50, 370 - length, r), at(`${r + 1}2`, 26, 42, r)]);
+    const { lines, text } = assemblePage(boxes, found);
+    expect(lines.map((l) => l.words.map(({ cell }) => (cell ? `${cell.row}.${cell.column}` : '-')).join(' '))).toEqual(lengths.map((_, r) => `${r}.0 - ${r}.1`));
+    expect(text.split('\n')[0]).toBe('باب ... 12');
+  });
+
   it('joins the pieces of one row', () => {
     const boxes = [box(20, 60, 40), box(100, 380, 41)];
     const result = assemblePage(boxes, [[word('12', 20, 60)], [word('مۇندەرىجە', 100, 380)]]);
