@@ -31,13 +31,23 @@ python3 bench/compare/damage.py bench/compare/work3
 The 24 photos of an open book show the stories of the first three sets, so run
 `camera.py` on those three folders.
 
+The fifth set is of another kind: everyday papers, from an advert to a manual. Their
+texts are in `papers/`. They were written for this test by a language model that had not been
+told anything about the tools, and everything in them is made up.
+
+```sh
+node bench/compare/make-papers.mjs /path/to/fonts bench/compare/work5
+python3 bench/compare/damage.py bench/compare/work5
+```
+
 - **Fonts** are not in this repository, because their terms differ. The Uyghur
   ones (ALKATIP, UKIJ, Alp, Tuz, Layli, and the eight of the fourth set) are in
   [UyCode/uyfonts](https://github.com/UyCode/uyfonts); Amiri, Harmattan and
   Scheherazade New are on [Google Fonts](https://github.com/google/fonts/tree/main/ofl).
   FreeSerif is part of GNU FreeFont, and [DejaVu Sans](https://dejavu-fonts.github.io/)
   has its own site; most Linux systems offer both. Put the files named in
-  `make-pages.mjs` into one folder, with `_` for the spaces in their names.
+  `make-pages.mjs` and `make-papers.mjs` into one folder, with `_` for the spaces in
+  their names.
 - **Text**: articles of Uyghur Wikipedia that nothing here has learned from
   (`bench/corpus/`), and stories from the
   [Uyghur Dependency Treebank](https://github.com/UniversalDependencies/UD_Uyghur-UDT)

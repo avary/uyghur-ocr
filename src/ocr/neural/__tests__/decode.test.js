@@ -144,6 +144,20 @@ describe('toReadingOrder', () => {
     });
   });
 
+  it('closes the wide gap some typefaces leave behind a point or a comma', () => {
+    expect(read('ىن 1, 250 ۇئ')).toBe('ئۇ 1,250 نى');
+    expect(read('12, 500, 000')).toBe('12,500,000');
+    expect(read('kg 3. 5 راب')).toBe('بار 3.5 kg');
+    expect(read('ىتقاۋ 9: 30')).toBe('9:30 ۋاقتى');
+    expect(read('www. example. com/ab :روت')).toBe('تور: www.example.com/ab');
+    expect(read('E-mail: ada@example. com')).toBe('E-mail: ada@example.com');
+    // Here the space is one: numbers one after the other, volume and pages, the next sentence.
+    expect(read('250 ,1')).toBe('1, 250');
+    expect(read('ىن Vol. 12, 345-350 ۇئ')).toBe('ئۇ Vol. 12, 345-350 نى');
+    expect(read('1. 2019 was a year')).toBe('1. 2019 was a year');
+    expect(read('see www.example.com. It is')).toBe('see www.example.com. It is');
+  });
+
   it('knows Latin letters with marks', () => {
     expect(read('ىن Ürümchi shehiri ۇئ')).toBe('ئۇ Ürümchi shehiri نى');
   });

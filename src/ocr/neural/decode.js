@@ -16,7 +16,7 @@
  * @property {number} to          last step
  */
 
-import { isRising, isStraight, LATIN_END, ONLY_A_MEASURE, RUNS } from './runs';
+import { falseSpaces, isRising, isStraight, LATIN_END, ONLY_A_MEASURE, RUNS } from './runs';
 
 /**
  * The letters along the line, left to right (greedy CTC decoding): the best
@@ -83,13 +83,17 @@ const keptStraight = ([first, ...rest]) => [{ ...first, text: LEFT_TO_RIGHT_MARK
  * What Unicode's rules for mixed text do, the other way round.
  *
  * @template {{text: string}} T
- * @param {T[]} items  one character each
+ * @param {T[]} seen  one character each
  * @returns {T[]}
  */
-export function toReadingOrder(items) {
+export function toReadingOrder(seen) {
+  const line = seen.map((i) => i.text).join('');
+  if (line.length !== seen.length) return [...seen].reverse();
+  const isLatin = ALL_LATIN.test(line) && !ONLY_A_MEASURE.test(line);
+  const none = falseSpaces(line, isLatin);
+  const items = seen.filter((_, i) => !none.has(i));
+  if (isLatin) return items.map(asLatin);
   const text = items.map((i) => i.text).join('');
-  if (text.length !== items.length) return [...items].reverse();
-  if (ALL_LATIN.test(text) && !ONLY_A_MEASURE.test(text)) return items.map(asLatin);
   const found = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');
   const last = [...text.matchAll(RUNS)].pop();
   const isInLast = last && isStraight(last) && last.index + last[0].length === text.length && last[0].length > found.length;

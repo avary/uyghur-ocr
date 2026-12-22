@@ -81,5 +81,23 @@ const PLAIN = new RegExp(`^(?:${LATIN}|${NUMBER})$`);
 export const isStraight = ({ 0: text, groups }) =>
   Boolean(groups.group || (groups.span && isRising(text))) && !PLAIN.test(text);
 
+/**
+ * Some typefaces leave so much white behind a point or a comma that it looks like a
+ * space: "1, 250", "9: 30", "www. example. com". Where a line runs from right to left
+ * a mark that ends something stands on the left of it, so a number with one at its
+ * right foot is not over yet.
+ */
+const NUMBER_WITH_GAPS = new RegExp(
+  `(?<other>${TURNED_UNIT}|${TURNED_DEGREES}|${LATIN})|[0-9]+(?:(?:[.,:/،]|, (?=[0-9]{3}(?![0-9]))|\\. (?=[0-9])|: (?=[0-5][0-9](?![0-9])))[0-9]+)+`, 'g');
+const ADDRESS_WITH_GAPS = new RegExp(
+  `(?:www|https?://[${LETTER}0-9-]+|[${LETTER}0-9._-]+@[${LETTER}0-9-]+)(?:\\.(?:[${LETTER}0-9]| [a-z])[${LETTER}0-9/?=&%#~_+-]*)+`, 'g');
+
+/** Where in a line the spaces are that are none. In a line of English a number may well follow a full stop. */
+export function falseSpaces(text, isEnglish) {
+  const found = [...text.matchAll(ADDRESS_WITH_GAPS)];
+  if (!isEnglish) found.push(...[...text.matchAll(NUMBER_WITH_GAPS)].filter((run) => !run.groups.other));
+  return new Set(found.flatMap(({ 0: run, index }) => [...run].flatMap((c, i) => (c === ' ' ? [index + i] : []))));
+}
+
 /** Does the line's right end, where reading begins, belong to a Latin word? */
 export const LATIN_END = new RegExp(`[${LETTER}]${BETWEEN}$`);

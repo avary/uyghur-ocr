@@ -13,6 +13,8 @@
  *
  * Words in the wrong order are wrong words. The row "order of words not counted" shows
  * how many were not read at all, for tools that mix up the columns of a newspaper.
+ * The last row does the same for the figures alone: one wrong digit makes a price or
+ * a telephone number useless.
  *
  * What counts as the same is in comparedWords (bench/metrics.js).
  */
@@ -21,6 +23,7 @@ import { join } from 'node:path';
 import { comparedWords, levenshtein } from '../metrics';
 
 const story = (n) => /^[a-z]+-story-/.test(n);
+const paper = (n) => /^[a-z]+-paper-/.test(n);
 const page = (kind) => (n, folder) => folder === 'pages' && n.startsWith(`${kind}-`) && !story(n);
 const KINDS = [
   ['Clean page', page('clean')],
@@ -36,13 +39,18 @@ const KINDS = [
   ['The same sheets, order of words not counted', (n) => /^clean-(sheet|half)-/.test(n), 'lost'],
   ['Photos of an open book', (_, folder) => folder === 'book'],
   ['Real photos: a word on a sign', (_, folder) => folder === 'signs'],
+  ['The numbers on everyday papers, order not counted', paper, 'numbers'],
 ];
 
 /** How far what a tool read is from what is there. */
 function mistakes(truth, read) {
   const [a, b] = [comparedWords(truth), comparedWords(read)];
   const [x, y] = [[...a.join('')], [...b.join('')]];
-  return { words: levenshtein(a, b), ofWords: a.length, letters: levenshtein(x, y), ofLetters: x.length, lost: notIn(a, b) };
+  const numbers = a.filter((word) => /[0-9]/.test(word));
+  return {
+    words: levenshtein(a, b), ofWords: a.length, letters: levenshtein(x, y), ofLetters: x.length,
+    lost: notIn(a, b), numbers: notIn(numbers, b), ofNumbers: numbers.length,
+  };
 }
 
 /** Words of `a` that `b` does not have, wherever they stand. */
@@ -72,17 +80,18 @@ function main([work, ...tools]) {
 
   console.log(`| Pictures | Words | ${columns.map((c) => c.name).join(' | ')} |`);
   console.log(`|---|---|${'---|'.repeat(columns.length)}`);
-  for (const [kind, belongs, lost] of KINDS) {
+  for (const [kind, belongs, missed] of KINDS) {
     const chosen = pictures.filter((p) => belongs(p.name, p.folder));
     if (!chosen.length) continue;
-    const words = chosen.reduce((sum, p) => sum + comparedWords(p.text).length, 0);
+    const all = missed === 'numbers' ? 'ofNumbers' : 'ofWords';
+    const words = chosen.reduce((sum, p) => sum + mistakes(p.text, '')[all], 0);
     const cells = columns.map(({ scores }) => {
       const read = chosen.map((p) => scores.get(p.name)).filter(Boolean);
       const sum = (key) => read.reduce((total, score) => total + score[key], 0);
       if (!read.length) return '–';
       const missing = chosen.length - read.length;
       const percent = (a, b) => `${((100 * a) / b).toFixed(1)}%`;
-      const figures = lost ? percent(sum('lost'), sum('ofWords')) : `${percent(sum('words'), sum('ofWords'))} (${percent(sum('letters'), sum('ofLetters'))})`;
+      const figures = missed ? percent(sum(missed), sum(all)) : `${percent(sum('words'), sum('ofWords'))} (${percent(sum('letters'), sum('ofLetters'))})`;
       return `${figures}${missing ? ` [${missing} missing]` : ''}`;
     });
     console.log(`| ${kind} (${chosen.length}) | ${words.toLocaleString('en')} | ${cells.join(' | ')} |`);
