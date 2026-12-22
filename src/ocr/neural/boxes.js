@@ -1,0 +1,191 @@
+/**
+ * Text lines from the line finder's map.
+ *
+ * The finder (a small neural network, see models.js) returns one number per
+ * pixel: how likely it is to be the core of a line of text. Each blob of high
+ * values is one line. This module turns the blobs into tilted boxes: a page in
+ * a photo is rarely level, and an upright box round a tilted line would catch
+ * parts of its neighbours.
+ *
+ * Pure functions, tested with drawn maps.
+ *
+ * @typedef {object} TiltedBox  a line of text, in picture coordinates
+ * @property {number} cx      centre
+ * @property {number} cy
+ * @property {number} width   along the line
+ * @property {number} height  across it
+ * @property {number} angle   radians, clockwise on screen; 0 is level
+ * @property {number} score   how sure the finder is, 0..1
+ */
+
+/** A pixel belongs to a line from this value on. */
+const THRESHOLD = 0.3;
+
+/** A blob whose mean is lower than this is not text. */
+const MIN_SCORE = 0.5;
+
+/** The finder marks only the core of a line; the box grows back by this much
+ * of its area over its outline (the network's own training constant). */
+const GROW = 1.5;
+
+/** Blobs thinner than this many map pixels are specks. */
+const MIN_SIZE = 3;
+
+/**
+ * @param {{data: Float32Array, width: number, height: number}} map
+ * @param {{scaleX?: number, scaleY?: number, threshold?: number, minScore?: number}} [options]
+ *   scaleX/scaleY: picture pixels per map pixel
+ * @returns {TiltedBox[]} from top to bottom
+ */
+export function findBoxes(map, { scaleX = 1, scaleY = 1, threshold = THRESHOLD, minScore = MIN_SCORE } = {}) {
+  const { data, width, height } = map;
+  const seen = new Uint8Array(width * height);
+  const stack = new Int32Array(width * height);
+  const boxes = [];
+
+  for (let start = 0; start < data.length; start++) {
+    if (seen[start] || !(data[start] > threshold)) continue;
+    // Flood the blob, keeping only the ends of each row: the hull needs no more.
+    let size = 0;
+    let sum = 0;
+    let count = 0;
+    const rows = new Map();
+    stack[size++] = start;
+    seen[start] = 1;
+    while (size) {
+      const at = stack[--size];
+      const x = at % width;
+      const y = (at - x) / width;
+      sum += data[at];
+      count += 1;
+      const row = rows.get(y);
+      if (!row) rows.set(y, [x, x]);
+      else if (x < row[0]) row[0] = x;
+      else if (x > row[1]) row[1] = x;
+      for (let dy = -1; dy <= 1; dy++) {
+        if (y + dy < 0 || y + dy >= height) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (x + dx < 0 || x + dx >= width) continue;
+          const next = at + dy * width + dx;
+          if (!seen[next] && data[next] > threshold) {
+            seen[next] = 1;
+            stack[size++] = next;
+          }
+        }
+      }
+    }
+    if (sum / count < minScore) continue;
+
+    const points = [];
+    for (const [y, [x0, x1]] of rows) points.push([x0, y], [x1, y]);
+    const box = smallestBox(points);
+    if (Math.min(box.width, box.height) < MIN_SIZE) continue;
+    const grow = (box.width * box.height * GROW) / (2 * (box.width + box.height));
+    boxes.push({
+      ...toPicture({ ...box, width: box.width + 2 * grow, height: box.height + 2 * grow }, scaleX, scaleY),
+      score: sum / count,
+    });
+  }
+  return boxes.sort((a, b) => a.cy - b.cy);
+}
+
+/** The outline of a set of points, clockwise (Andrew's monotone chain). */
+export function convexHull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (sorted.length < 3) return sorted;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  const hull = [...half(sorted), ...half(sorted.reverse())];
+  return hull.length ? hull : [sorted[0]];
+}
+
+/**
+ * The smallest rectangle, at any tilt, round a set of points. One of its sides
+ * always lies along the outline, so trying each side of the outline finds it.
+ *
+ * The box is described the way a reader sees it: `angle` within 45° of level.
+ *
+ * @param {Array<[number, number]>} points
+ * @returns {{cx: number, cy: number, width: number, height: number, angle: number}}
+ */
+export function smallestBox(points) {
+  const hull = convexHull(points);
+  let best = null;
+  for (let i = 0; i < hull.length; i++) {
+    const [ax, ay] = hull[i];
+    const [bx, by] = hull[(i + 1) % hull.length];
+    const length = Math.hypot(bx - ax, by - ay);
+    const ux = length ? (bx - ax) / length : 1;
+    const uy = length ? (by - ay) / length : 0;
+    let u0 = Infinity;
+    let u1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+    for (const [x, y] of hull) {
+      const u = x * ux + y * uy;
+      const v = y * ux - x * uy;
+      if (u < u0) u0 = u;
+      if (u > u1) u1 = u;
+      if (v < v0) v0 = v;
+      if (v > v1) v1 = v;
+    }
+    const area = (u1 - u0) * (v1 - v0);
+    if (!best || area < best.area) {
+      const u = (u0 + u1) / 2;
+      const v = (v0 + v1) / 2;
+      best = {
+        area, cx: u * ux - v * uy, cy: u * uy + v * ux, width: u1 - u0, height: v1 - v0, angle: Math.atan2(uy, ux),
+      };
+    }
+  }
+  const { cx, cy, width, height, angle } = best;
+  return { cx, cy, ...upright(width, height, angle) };
+}
+
+/** The same rectangle with its angle within 45° of level. */
+function upright(width, height, angle) {
+  const quarter = Math.PI / 2;
+  const turns = Math.round(angle / quarter);
+  const rest = angle - turns * quarter;
+  return turns % 2 ? { width: height, height: width, angle: rest } : { width, height, angle: rest };
+}
+
+/** The four corners of a box: top left, top right, bottom right, bottom left. */
+export function corners({ cx, cy, width, height, angle }) {
+  const ux = Math.cos(angle) / 2;
+  const uy = Math.sin(angle) / 2;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [
+    cx + a * width * ux - b * height * uy,
+    cy + a * width * uy + b * height * ux,
+  ]);
+}
+
+/** The upright box round a tilted one, as the rest of the app keeps boxes. */
+export function outerBox(box) {
+  const points = corners(box);
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/** From map to picture pixels; the two scales differ a little, so the tilt does too. */
+function toPicture(box, scaleX, scaleY) {
+  const [a, b, c, d] = corners(box).map(([x, y]) => [(x + 0.5) * scaleX, (y + 0.5) * scaleY]);
+  const across = [(b[0] + c[0] - a[0] - d[0]) / 2, (b[1] + c[1] - a[1] - d[1]) / 2];
+  const down = [(c[0] + d[0] - a[0] - b[0]) / 2, (c[1] + d[1] - a[1] - b[1]) / 2];
+  return {
+    cx: (a[0] + b[0] + c[0] + d[0]) / 4,
+    cy: (a[1] + b[1] + c[1] + d[1]) / 4,
+    width: Math.hypot(...across),
+    height: Math.hypot(...down),
+    angle: Math.atan2(across[1], across[0]),
+  };
+}
