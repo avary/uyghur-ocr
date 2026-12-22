@@ -1,4 +1,6 @@
-ugwiki-heldout.txt holds sentences quoted verbatim derived from the Uyghur Wikipedia articles dump (2026-12-04).
+ugwiki-heldout.txt, ugwiki-heldout-2.txt and ugwiki-heldout-3.txt hold sentences quoted verbatim derived from the Uyghur Wikipedia articles dump (2026-12-04).
 Source text: https://ug.wikipedia.org — licensed CC BY-SA 4.0 by Wikipedia contributors.
 Regenerate with scripts/build-lexicon.mjs. Not reviewed by a native speaker: Wikipedia
 contains typos, so the count floor filters rare forms but cannot guarantee correctness.
+ugwiki-heldout-2.txt and ugwiki-heldout-3.txt were chosen once, from the same kept-out articles,
+for the second and the third set of pages in bench/compare/; the script leaves them alone.

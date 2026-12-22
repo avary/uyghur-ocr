@@ -2,7 +2,7 @@
 /**
  * The pages of the comparison in docs/ocr-comparison.md, undamaged.
  *
- *   node bench/compare/make-pages.mjs FONT_FOLDER [OUT [STORIES]]     # OUT: bench/compare/work
+ *   node bench/compare/make-pages.mjs FONT_FOLDER [OUT [STORIES]] [--set=2]     # OUT: bench/compare/work
  *
  * writes OUT/clean/<layout>-<font>.png, OUT/large/clean-<layout>-<font>.png and
  * OUT/crops/crop-….png, each with a .txt of what it says. damage.py makes scans,
@@ -14,6 +14,13 @@
  * (CC BY-SA 4.0): stories and school reading. Everything else here is from
  * Wikipedia, and so are the lessons of our reader, though from other articles.
  * These pages show whether it can only read that.
+ *
+ * There are three sets, each with typefaces and sentences of its own. While our
+ * reader was being built, its mistakes on the first set were looked at and rules
+ * were mended because of them. The second was made to see whether it does as well
+ * on pages nobody looked at. It did, but for one newspaper sheet; the rules for
+ * columns were mended because of that one. The third was made after that, and
+ * read once.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -21,18 +28,61 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const [fontFolder, out = join(HERE, 'work'), storyFile] = process.argv.slice(2);
+const number = Number(process.argv.find((a) => a.startsWith('--set='))?.slice(6) ?? 1);
+const [fontFolder, out = join(HERE, number === 1 ? 'work' : `work${number}`), storyFile] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 if (!fontFolder) {
-  console.error('Which folder has the fonts?  node bench/compare/make-pages.mjs FONT_FOLDER [OUT [STORIES]]');
+  console.error('Which folder has the fonts?  node bench/compare/make-pages.mjs FONT_FOLDER [OUT [STORIES]] [--set=2]');
   process.exit(1);
 }
 
-const FONTS = [
-  'ALKATIP_Gezit', 'ALKATIP_Tuz', 'ALKATIP_Esliye', 'ALKATIP_Elipbe', 'ALKATIP_Jornal',
-  'ScheherazadeNew-Regular', 'Amiri-Regular', 'Harmattan-Regular',
-];
+/**
+ * What is different from set to set. `pages`, `large` and `cutOuts` are the
+ * typefaces of the pages, the whole sheets and the pieces cut out (null: none of
+ * those that were compared has it); `stories` is where its pages begin in every
+ * 90 sentences.
+ */
+const SETS = {
+  1: {
+    sentences: 'ugwiki-heldout.txt',
+    stories: 0,
+    pages: [
+      'ALKATIP_Gezit', 'ALKATIP_Tuz', 'ALKATIP_Esliye', 'ALKATIP_Elipbe', 'ALKATIP_Jornal',
+      'ScheherazadeNew-Regular', 'Amiri-Regular', 'Harmattan-Regular',
+    ],
+    large: {
+      dense: ['ALKATIP_Gezit', 'ALKATIP_Tuz'],
+      letter: ['Amiri-Regular', 'ALKATIP_Esliye'],
+      sheet: ['ALKATIP_Tuz', 'ScheherazadeNew-Regular'],
+      half: ['ALKATIP_Gezit', 'ALKATIP_Elipbe'],
+    },
+    cutOuts: ['ALKATIP_Kitab', 'ALKATIP_Basma', 'ALKATIP_Tor', 'ALKATIP_Jurnal', 'ALKATIP_UI', 'ALKATIP_Asliya', 'UKIJEkran', null],
+  },
+  2: {
+    sentences: 'ugwiki-heldout-2.txt',
+    stories: 45,
+    pages: ['ALKATIP', 'ALKATIP_Basma', 'ALKATIP_Kitab', 'ALKATIP_Tor', 'ALKATIP_UI', 'ALKATIP_Osmaniy', 'UKIJQara', 'UKIJEkran'],
+    large: { dense: ['ALKATIP_Basma'], letter: ['ALKATIP_Osmaniy'], sheet: ['ALKATIP_Kitab', 'ALKATIP_UI'], half: ['UKIJEkran'] },
+  },
+  3: {
+    sentences: 'ugwiki-heldout-3.txt',
+    stories: 22,
+    pages: ['ALKATIP_Basma_Bold', 'ALKATIP_Elipbe_Tom', 'ALKATIP_Talik', 'FreeSerif', 'DejaVuSans', 'Alp', 'Tuz', 'Layli'],
+    large: {
+      dense: ['Tuz'],
+      letter: ['ALKATIP_Talik'],
+      sheet: ['FreeSerif', 'Alp', 'ALKATIP_Basma_Bold'],
+      half: ['DejaVuSans', 'ALKATIP_Elipbe_Tom'],
+    },
+    cutOuts: ['ALKATIP_Basma_Bold', 'FreeSerif', 'Alp', 'Tuz', 'DejaVuSans', 'ALKATIP_Talik', 'Layli', null],
+  },
+};
+const set = SETS[number];
+if (!set) {
+  console.error(`There are sets ${Object.keys(SETS).join(', ')}.`);
+  process.exit(1);
+}
 
-const HELD_OUT = readFileSync(resolve(HERE, '../corpus/ugwiki-heldout.txt'), 'utf8').split('\n');
+const HELD_OUT = readFileSync(resolve(HERE, '../corpus', set.sentences), 'utf8').split('\n');
 
 /** The same numbers every time, 0 to 1. */
 function numbers(seed) {
@@ -68,7 +118,7 @@ const block = (kind, text) => ({ kind, text });
  * the words rather than between them. No printer does that, so in these fonts
  * every word gets a box of its own. The others are drawn right without it.
  */
-const WORD_BY_WORD = new Set(['ALKATIP_Tuz', 'ALKATIP_Elipbe']);
+const WORD_BY_WORD = new Set(['ALKATIP_Tuz', 'ALKATIP_Elipbe', 'ALKATIP_Elipbe_Tom']);
 const boxed = (text) => text.split(' ').map((word) => word.replace(/[^-]+-*|-+/g, '<b>$&</b>')).join(' ');
 const html = (blocks, font) => blocks
   .map(({ kind, text }) => `<div class="${kind}">${WORD_BY_WORD.has(font) ? boxed(escaped(text)) : escaped(text)}</div>`).join('');
@@ -95,8 +145,8 @@ const PAGES = {
 function storyPages(file) {
   const all = readFileSync(file, 'utf8').split('\n').filter((line) => line.startsWith('# text = '))
     .map((line) => line.slice(9).trim()).filter((text) => !/[_a-z]/i.test(text));
-  return (number) => {
-    let at = number * 90;
+  return (index) => {
+    let at = index * 90 + set.stories;
     const take = (count) => all.slice(at, at += count);
     return [
       block('h', take(1)[0].split(' ').slice(0, 5).join(' ')),
@@ -116,22 +166,18 @@ const newspaper = ({ heading, paragraph }) => [6, 7, 5].map((words) => block('bi
   .flatMap((title, i) => [title, Array.from({ length: [13, 17, 13][i] }, () => block('p', paragraph(4)))]);
 const LARGE = {
   dense: {
-    fonts: ['ALKATIP_Gezit', 'ALKATIP_Tuz'],
     css: 'width:1900px;height:2900px;padding:190px 170px;font-size:44px;line-height:1.52;text-align:justify',
     make: ({ paragraph }) => Array.from({ length: 9 }, () => block('p', paragraph(4))),
   },
   letter: {
-    fonts: ['Amiri-Regular', 'ALKATIP_Esliye'],
     css: 'width:1980px;height:3000px;padding:250px;font-size:50px;line-height:1.55',
     make: ({ heading, paragraph }) => [block('h', heading()), ...Array.from({ length: 6 }, () => block('p', paragraph(3)))],
   },
   sheet: {
-    fonts: ['ALKATIP_Tuz', 'ScheherazadeNew-Regular'],
     css: 'width:2880px;padding:80px;font-size:30px;line-height:1.5;text-align:justify',
     make: newspaper,
   },
   half: {
-    fonts: ['ALKATIP_Gezit', 'ALKATIP_Elipbe'],
     css: 'width:2880px;padding:80px;font-size:30px;line-height:1.5;text-align:justify;zoom:.5',
     make: newspaper,
   },
@@ -142,11 +188,10 @@ const LARGE_STYLE = `
   .big{font-size:2.6em;line-height:1.4;text-align:center;margin:.3em 0 .3em}
   .cols{column-count:5;column-gap:46px;border-top:2px solid #333;padding-top:18px}`;
 
-/** What people cut out of a page or a screen: one to five lines, small to very large, in several colours. */
-const CUT_OUT_FONTS = [
-  'ALKATIP_Kitab', 'ALKATIP_Basma', 'ALKATIP_Tor', 'ALKATIP_Jurnal', 'ALKATIP_UI', 'ALKATIP_Asliya', 'UKIJEkran', null,
-];
-/** The 30 of 160 that were compared: chosen by chance, before anything had read them. */
+/**
+ * What people cut out of a page or a screen: one to five lines, small to very large, in several colours.
+ * The 30 of 160 that were compared: chosen by chance, before anything had read them.
+ */
 const CUT_OUTS = new Set([
   0, 21, 25, 36, 40, 41, 50, 60, 61, 65, 86, 105, 110, 115, 121, 131, 141, 145,       // one line
   19, 27, 53, 67, 77, 83, 92, 112, 123, 134, 138, 158,                                // several
@@ -159,7 +204,7 @@ function* cutOuts(seed) {
   const lines = HELD_OUT.filter(Boolean);
   for (let i = 0; i < 160; i++) {
     const count = [1, 1, 2, 3, 5][i % 5];
-    const font = CUT_OUT_FONTS[i % CUT_OUT_FONTS.length];
+    const font = set.cutOuts[i % set.cutOuts.length];
     const size = pick([18, 22, 26, 30, 36, 44, 56, 72]);
     const margin = pick([0.25, 0.6, 1.2, 3]);
     const spacing = pick([1.4, 1.7, 2.1]);
@@ -208,7 +253,7 @@ for (const folder of ['clean', 'large', 'crops']) mkdirSync(join(out, folder), {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 
 const source = sentences(20261222);
-for (const font of FONTS) {
+for (const font of set.pages) {
   for (const [layout, { css, make }] of Object.entries(PAGES)) {
     const blocks = make(source);
     const columns = blocks.filter((b) => b.kind === 'col');
@@ -223,7 +268,7 @@ for (const font of FONTS) {
 
 if (storyFile) {
   const pageOf = storyPages(storyFile);
-  for (const [i, font] of FONTS.entries()) {
+  for (const [i, font] of set.pages.entries()) {
     const blocks = pageOf(i);
     await draw(browser, {
       file: join(out, 'clean', `story-${font}`), font, css: PAGES.book.css, style: PAGE_STYLE, body: html(blocks, font),
@@ -233,8 +278,8 @@ if (storyFile) {
 }
 
 const more = sentences(777);
-for (const [layout, { fonts, css, make }] of Object.entries(LARGE)) {
-  for (const font of fonts) {
+for (const [layout, { css, make }] of Object.entries(LARGE)) {
+  for (const font of set.large[layout]) {
     const parts = make(more);
     const body = parts.map((part) => (Array.isArray(part) ? `<div class="cols">${html(part, font)}</div>` : html([part], font))).join('');
     await draw(browser, {
@@ -244,7 +289,7 @@ for (const [layout, { fonts, css, make }] of Object.entries(LARGE)) {
   }
 }
 
-for (const { name, font, css, text } of cutOuts(7)) {
+for (const { name, font, css, text } of set.cutOuts ? cutOuts(7) : []) {
   await draw(browser, {
     file: join(out, 'crops', name), font, css, style: '', body: html(text.map((t) => block('', t))), text, viewport: { width: 2600, height: 1600 },
   });

@@ -204,7 +204,9 @@ writeFileSync(resolve(lexDir, 'ATTRIBUTION.txt'), attribution('ug-wiki.tsv is a 
 const benchDir = resolve(ROOT, 'bench/corpus');
 mkdirSync(benchDir, { recursive: true });
 writeFileSync(resolve(benchDir, 'ugwiki-heldout.txt'), benchSample.join('\n') + '\n');
-writeFileSync(resolve(benchDir, 'ATTRIBUTION.txt'), attribution('ugwiki-heldout.txt holds sentences quoted verbatim'));
+writeFileSync(resolve(benchDir, 'ATTRIBUTION.txt'), attribution('ugwiki-heldout.txt, ugwiki-heldout-2.txt and ugwiki-heldout-3.txt hold sentences quoted verbatim')
+  + 'ugwiki-heldout-2.txt and ugwiki-heldout-3.txt were chosen once, from the same kept-out articles,\n'
+  + 'for the second and the third set of pages in bench/compare/; the script leaves them alone.\n');
 
 const tokens = [...counts.values()].reduce((a, b) => a + b, 0);
 const covered = ranked.reduce((a, [, n]) => a + n, 0);
