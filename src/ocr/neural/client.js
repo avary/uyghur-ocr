@@ -94,6 +94,11 @@ function ask(message, transfer) {
   });
 }
 
+/** Load the networks before there is a page to read. */
+export function warmUp() {
+  if (!pool.length) startWorker();
+}
+
 /**
  * Read a page.
  *
@@ -102,12 +107,13 @@ function ask(message, transfer) {
  * @param {object} [options]
  * @param {number} [options.workers]  how many may work at once
  * @param {'rtl'|'ltr'} [options.direction]
+ * @param {boolean} [options.across]  read every row from edge to edge (see readingOrder)
  * @param {(percent: number, phase: 'load'|'read') => void} [options.onProgress]
  * @returns {Promise<ReturnType<typeof import('./reader').assemblePage> & {turn: number, imageSize: {width: number, height: number}}>}
  *   turn: how many quarters clockwise the picture was turned to read it; the
  *   word boxes and the size are those of the turned picture
  */
-export async function readPage(image, { workers = workersFor(), direction = 'rtl', onProgress } = {}) {
+export async function readPage(image, { workers = workersFor(), onProgress, ...layout } = {}) {
   limit = Math.max(1, workers);
   const { width, height } = image;
   const tell = (share) => onProgress?.(100 * share, 'load');
@@ -120,7 +126,7 @@ export async function readPage(image, { workers = workersFor(), direction = 'rtl
   }
   onProgress?.(10, 'read');
   const result = await readLines(page, (cut) => ask({ type: 'read', cut }, [cut.data.buffer]), {
-    direction, onProgress: (share) => onProgress?.(10 + 90 * share, 'read'),
+    ...layout, onProgress: (share) => onProgress?.(10 + 90 * share, 'read'),
   });
   return { ...result, turn: page.turn, imageSize: { width: page.width, height: page.height } };
 }

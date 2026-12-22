@@ -5,7 +5,8 @@ const runPipelineOffThread = vi.fn();
 const rotateDataUrl = vi.fn(async (url, angle) => `${url}@${angle}`);
 let supported = true;
 
-vi.mock('../client', () => ({ readPage, isSupported: () => supported, workersFor: () => 2, stopReaders: vi.fn() }));
+const warmUp = vi.fn();
+vi.mock('../client', () => ({ readPage, warmUp, isSupported: () => supported, workersFor: () => 2, stopReaders: vi.fn() }));
 vi.mock('../../../preprocess', () => ({
   LINE_READER_PRESET: 'lines',
   runPipelineOffThread,
@@ -16,11 +17,12 @@ vi.mock('../../../utils/rotateImage', () => ({ rotateDataUrl }));
 
 const image = { data: new Uint8ClampedArray(16), width: 600, height: 800 };
 const read = (over) => ({ text: 'بۇ بىر بەت', confidence: 95, lines: [], columns: 1, turn: 0, imageSize: { width: 600, height: 800 }, ...over });
-const options = { language: 'uig', mode: 'auto' };
+const options = { language: 'uig', mode: 'auto', cleanup: 'auto' };
 
 describe('readWithNetworks', () => {
   let readWithNetworks;
   let canReadWithNetworks;
+  let warmReader;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -29,16 +31,32 @@ describe('readWithNetworks', () => {
     readPage.mockReset().mockResolvedValue(read());
     runPipelineOffThread.mockReset().mockResolvedValue({ image, steps: [], straightened: null });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    ({ canReadWithNetworks, readWithNetworks } = await import('../index'));
+    ({ canReadWithNetworks, readWithNetworks, warmReader } = await import('../index'));
   });
 
-  it('is for Uyghur in the layouts it can read, in a browser that can run it', () => {
+  it('is for Uyghur, without a clean-up chosen by hand, in a browser that can run it', () => {
     expect(canReadWithNetworks(options)).toBe(true);
-    expect(canReadWithNetworks({ language: 'uig', mode: 'columns' })).toBe(true);
-    expect(canReadWithNetworks({ language: 'eng', mode: 'auto' })).toBe(false);
-    expect(canReadWithNetworks({ language: 'uig', mode: 'sparse' })).toBe(false);
+    expect(canReadWithNetworks({ language: 'uig', cleanup: 'none' })).toBe(true);
+    expect(canReadWithNetworks({ language: 'eng', cleanup: 'auto' })).toBe(false);
+    expect(canReadWithNetworks({ language: 'uig', cleanup: 'photo' })).toBe(false);
     supported = false;
     expect(canReadWithNetworks(options)).toBe(false);
+  });
+
+  it('loads ahead of time only what it is going to use', () => {
+    warmUp.mockClear();
+    warmReader({ language: 'eng' });
+    warmReader({ language: 'uig', cleanup: 'photo' });
+    expect(warmUp).not.toHaveBeenCalled();
+    warmReader(options);
+    expect(warmUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads rows from edge to edge in the block layout, and finds the columns in the others', async () => {
+    await readWithNetworks('data:original', { ...options, mode: 'block' });
+    expect(readPage.mock.lastCall[1]).toMatchObject({ across: true, workers: 2 });
+    await readWithNetworks('data:original', { ...options, mode: 'columns' });
+    expect(readPage.mock.lastCall[1]).not.toHaveProperty('across');
   });
 
   it('gives the original picture where nothing was changed', async () => {

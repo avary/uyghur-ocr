@@ -64,6 +64,14 @@ describe('readPage', () => {
     expect(workers[0].seen.filter((type) => type === 'start')).toHaveLength(1);
   });
 
+  it('can be started before there is a page', async () => {
+    client.warmUp();
+    client.warmUp();
+    expect(workers.map((w) => w.seen)).toEqual([['start']]);
+    await client.readPage(image(), { workers: 1 });
+    expect(workers).toHaveLength(1);
+  });
+
   it('reads several pages at once', async () => {
     const pages = await Promise.all([1, 2, 3].map(() => client.readPage(image(), { workers: 2 })));
     expect(pages.map((p) => p.lines.length)).toEqual([LINES, LINES, LINES]);

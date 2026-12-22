@@ -79,6 +79,27 @@ describe('readingOrder', () => {
     expect(read(page, {}, 0.12)).toEqual(['title', 'r1', 'r2', 'r3', 'r4', 'r5', 'l1', 'l2', 'l3', 'l4', 'l5']);
   });
 
+  it('finds narrow gutters on a photo taken from the side', () => {
+    // Three narrow columns that run towards each other further down.
+    const page = [...column('c', 660, 940, 60, 30), ...column('b', 360, 640, 60, 30), ...column('a', 60, 340, 60, 30)];
+    const photo = page.map(([name, box]) => {
+      const x = (v) => v + (500 - v) * 0.00012 * box.cy + 0.02 * box.cy;
+      return [name, line(x(box.cx - box.width / 2), x(box.cx + box.width / 2), box.cy)];
+    });
+    const names = ['c', 'b', 'a'].flatMap((c) => Array.from({ length: 30 }, (_, i) => `${c}${i + 1}`));
+    expect(read(page)).toEqual(names);
+    expect(read(photo)).toEqual(names);
+  });
+
+  it('knows a column where many lines were found word by word', () => {
+    const words = (i) => [0, 1, 2, 3].map((w) => [`w${i}${w}`, line(730 - w * 95, 800 - w * 95, 60 + i * 30)]);
+    const whole = (i) => [[`r${i}`, line(420, 800, 60 + i * 30)]];
+    const page = [...Array.from({ length: 10 }, (_, i) => (i % 2 ? words(i) : whole(i))).flat(), ...column('l', 20, 400, 60, 10)];
+    const rows = read(page);
+    expect(rows.slice(0, 3)).toEqual(['r0', 'w10+w11+w12+w13', 'r2']);
+    expect(rows.slice(10)).toEqual(Array.from({ length: 10 }, (_, i) => `l${i + 1}`));
+  });
+
   it('reads columns whose rows do not stand level with each other', () => {
     const page = [...column('r', 420, 800, 90, 5), ...column('l', 10, 390, 103, 5)];
     expect(read(page)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'l1', 'l2', 'l3', 'l4', 'l5']);
@@ -105,6 +126,12 @@ describe('readingOrder', () => {
   it('reads a table row by row', () => {
     const rows = [1, 2, 3, 4].flatMap((n) => ['a', 'b', 'c'].map((c, k) => [`${c}${n}`, line(600 - 200 * k, 680 - 200 * k, 40 * n)]));
     expect(read(rows)).toEqual(['a1+b1+c1', 'a2+b2+c2', 'a3+b3+c3', 'a4+b4+c4']);
+  });
+
+  it('reads couplets across the gutter where that is asked for', () => {
+    const couplets = Array.from({ length: 5 }, (_, i) => [[`r${i + 1}`, line(420, 800, 50 + i * 30)], [`l${i + 1}`, line(10, 390, 50 + i * 30)]]).flat();
+    expect(read(couplets)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'l1', 'l2', 'l3', 'l4', 'l5']);
+    expect(read(couplets, { across: true })).toEqual(['r1+l1', 'r2+l2', 'r3+l3', 'r4+l4', 'r5+l5']);
   });
 
   it('puts a line the finder cut in two back together', () => {

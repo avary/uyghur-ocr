@@ -40,6 +40,14 @@ describe('boxes over two columns', () => {
     expect(splitColumns(page(800, 280, three), [box(14, 786, rows[3])])).toHaveLength(3);
   });
 
+  it('stay whole on the first and the last line of a page, however wide the spaces between its words', () => {
+    // Rows of words; under the last one, and above the first, everything is white.
+    const words = (cy, at) => [{ x0: 20, x1: at, cy }, { x0: at + 20, x1: at + 160, cy }, { x0: at + 180, x1: 780, cy }];
+    const text = page(800, 280, rows.flatMap((cy, i) => words(cy, 200 + ((i * 83) % 190))));
+    for (const row of [0, 3, 7]) expect(splitColumns(text, [box(14, 786, rows[row])])).toHaveLength(1);
+    expect(splitColumns(page(800, 280, words(140, 300)), [box(14, 786, 140)])).toHaveLength(1);
+  });
+
   it('stay whole over a headline, and where only this line has a wide space', () => {
     const headline = page(800, 280, [{ x0: 20, x1: 780, cy: rows[0] }, ...columns.slice(2)]);
     expect(splitColumns(headline, [box(14, 786, rows[0])])).toHaveLength(1);

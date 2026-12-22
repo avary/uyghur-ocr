@@ -255,8 +255,8 @@ export const faq = {
       id: 'files',
       q: { ug: 'قايسى ھۆججەت تۈرلىرىنى قوللايدۇ؟', en: 'Which file types are supported?' },
       a: {
-        ug: 'JPG، PNG، WebP قاتارلىق رەسىملەر ۋە كۆپ بەتلىك PDF ھۆججەتلىرى. ئېكران رەسىمىنى چاپلىسىڭىز ياكى كامېرادا تارتسىڭىزمۇ بولىدۇ.',
-        en: 'Images such as JPG, PNG and WebP, and multi-page PDFs. You can also paste a screenshot or take a photo with your camera.',
+        ug: 'JPG، PNG، WebP، TIFF قاتارلىق رەسىملەر ۋە كۆپ بەتلىك PDF ھۆججەتلىرى. ئېكران رەسىمىنى چاپلىسىڭىز ياكى كامېرادا تارتسىڭىزمۇ بولىدۇ.',
+        en: 'Images such as JPG, PNG, WebP and TIFF, and multi-page PDFs. You can also paste a screenshot or take a photo with your camera.',
       },
     },
     {

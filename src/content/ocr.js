@@ -152,6 +152,10 @@ export const ui = {
   docTabsLabel: { ug: 'تېكىست ياكى بەتنى كۆرسىتىش', en: 'Show the text or the page' },
   toolTabsLabel: { ug: 'تېكىست قوراللىرى', en: 'Tools for the text' },
   readFirst: { ug: 'ئاۋۋال بۇ بەتنى ئوقۇڭ.', en: 'Read this page first.' },
+  noText: {
+    ug: 'بۇ رەسىمدىن تېكىست تېپىلمىدى. تېكىست ئېنىق ۋە يېتەرلىك چوڭ چىققان، يېقىنراقتىن تارتىلغان رەسىمنى سىناپ بېقىڭ.',
+    en: 'No text was found in this picture. Try one taken from closer, with the text sharp and large enough.',
+  },
   batchNoText: { ug: '{n} بەتتىن تېكىست چىقمىدى', en: '{n} of {total} pages gave no text' },
   batchEmpty: { ug: 'قۇرۇق', en: 'empty' },
   batchFailed: { ug: 'مەغلۇپ', en: 'failed' },
@@ -187,6 +191,8 @@ export const presetHints = {
   screenshot: { ug: 'ئېكران سۈرىتى ۋە رەقەملىك ھۆججەت', en: 'Screenshots and digital exports' },
   handwriting: { ug: 'قەلەم-سىياھ، قېلىنلىقى ئوخشىمىغان سىزىق', en: 'Pen and ink, variable stroke weight' },
   none: { ug: 'رەسىمنى ئۆزگەرتمەي ئەۋەتىش', en: 'Send the image untouched' },
+  // For Uyghur, instead of `auto`.
+  lines: { ug: 'يېڭى ئۇيغۇرچە قۇر ئوقۇغۇچ؛ باشقىلىرى كونا ماتور بىلەن ئوقۇيدۇ', en: 'The new Uyghur line reader; the others read with the older engine' },
 };
 export const layoutNames = {
   auto: { ug: 'بەت', en: 'Page' },
@@ -199,7 +205,7 @@ export const layoutNames = {
 export const layoutHints = {
   auto: { ug: 'تولۇق ئورۇنلاشتۇرۇش تەھلىلى (كۆڭۈلدىكى)', en: 'Full layout analysis (default)' },
   columns: { ug: 'گېزىت ۋە كىتاب — ئىستونلار يېزىق تەرتىپىدە', en: 'Newspapers and books — columns read in script order' },
-  block: { ug: 'بىر خىل تېكىست بۆلىكى', en: 'One uniform block of text' },
+  block: { ug: 'بىر بۆلەك — ھەر قۇر باشتىن ئاخىرغىچە ئوقۇلىدۇ (بېيىت، جەدۋەل)', en: 'One block — each row read straight across (couplets, tables)' },
   line: { ug: 'بىر قۇر — تاختا، ئىزاھات', en: 'A single line — signs, captions' },
   word: { ug: 'بىر سۆز', en: 'A single word' },
   sparse: { ug: 'تارقاق تېكىست، ئورۇنلاشتۇرۇش يوق', en: 'Scattered text, no layout' },

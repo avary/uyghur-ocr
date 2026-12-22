@@ -32,7 +32,8 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "tesseract.js": "^5.1.0",
-    "thinking-orbs": "^0.3.2"
+    "thinking-orbs": "^0.3.2",
+    "utif2": "^4.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

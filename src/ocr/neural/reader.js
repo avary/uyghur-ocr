@@ -156,9 +156,10 @@ export function cutPage(image, lines) {
  *   `found`: the words of lines that have been read before
  * @param {(cut: LineCut) => Promise<import('../types').OcrWord[]>} read
  *   reads one line; called for all lines at once, so several workers can share them
- * @param {{direction?: 'rtl'|'ltr', onProgress?: (share: number) => void}} [options]
+ * @param {{direction?: 'rtl'|'ltr', across?: boolean, onProgress?: (share: number) => void}} [options]
+ *   direction, across: see readingOrder
  */
-export async function readLines({ boxes, cuts, whole, found: before = [] }, read, { direction = 'rtl', onProgress } = {}) {
+export async function readLines({ boxes, cuts, whole, found: before = [] }, read, { onProgress, ...layout } = {}) {
   const total = cuts.reduce((sum, cut) => sum + cut.width, 0) || 1;
   const found = Array.from(cuts, (_, i) => before[i]);
   let done = 0;
@@ -174,9 +175,9 @@ export async function readLines({ boxes, cuts, whole, found: before = [] }, read
   // needs white round a line. Then the picture itself is the line.
   if (whole) {
     const words = await read(whole);
-    if (weight(words) > weight(found.flat())) return assemblePage([whole.box], [words], { direction });
+    if (weight(words) > weight(found.flat())) return assemblePage([whole.box], [words], layout);
   }
-  return assemblePage(boxes, found, { direction });
+  return assemblePage(boxes, found, layout);
 }
 
 /** Letters read, each counting as much as it is sure. */
@@ -196,14 +197,14 @@ export function splitColumns(image, boxes) {
  *
  * @param {import('./boxes').TiltedBox[]} boxes
  * @param {Array<Array<{text: string, confidence: number, bbox: object}>>} found  words per box
- * @param {{direction?: 'rtl'|'ltr'}} [options]
+ * @param {{direction?: 'rtl'|'ltr', across?: boolean}} [layout]  see readingOrder
  * @returns {{text: string, confidence: number, lines: import('../types').OcrLine[], columns: number}}
  */
-export function assemblePage(boxes, found, { direction = 'rtl' } = {}) {
+export function assemblePage(boxes, found, layout) {
   // Order only what turned out to be text: a pattern the finder took for a
   // line must not open a gutter or a paragraph.
   const kept = boxes.map((_, i) => i).filter((i) => found[i]?.length && confidenceOf(found[i]) >= MIN_CONFIDENCE);
-  const { rows, columns } = readingOrder(kept.map((i) => boxes[i]), { direction });
+  const { rows, columns } = readingOrder(kept.map((i) => boxes[i]), layout);
   const lines = rows.map((row) => {
     const items = row.items.map((k) => kept[k]);
     const words = items.flatMap((i) => found[i]);

@@ -1,8 +1,8 @@
 /**
  * Reading a Uyghur page with the two networks: the way tried first.
  *
- * Tesseract (engine.js) stays for everything else: other languages, the
- * layouts chosen by hand, browsers without WebAssembly, and every page on which
+ * Tesseract (engine.js) stays for everything else: other languages, a clean-up
+ * chosen by hand, browsers without WebAssembly, and every page on which
  * something here goes wrong. So `readWithNetworks` never throws: null means
  * "read this page the other way".
  */
@@ -10,7 +10,7 @@
 import { LINE_READER_PRESET, runPipelineOffThread, toDataUrl, toRaster } from '../../preprocess';
 import { rotateDataUrl } from '../../utils/rotateImage';
 import { letterCount } from '../fallback';
-import { isSupported, readPage, stopReaders, workersFor } from './client';
+import { isSupported, readPage, stopReaders, warmUp, workersFor } from './client';
 
 export { stopReaders };
 
@@ -18,22 +18,35 @@ export { stopReaders };
 const MAX_EDGE = 3200;
 const MAX_EDGE_MOBILE = 2400;
 
-/** Layouts in the settings that this way reads: it finds the columns itself. */
-const MODES = new Set(['auto', 'columns']);
+/** Clean-ups in the settings that leave the picture as it is. The others were made for Tesseract. */
+const CLEANUPS = new Set(['auto', 'none']);
+
+/**
+ * What the layouts in the settings mean here. The lines and the columns are
+ * found anyway, so only one makes a difference.
+ */
+const LAYOUTS = { block: { across: true } };
 
 /** After this many pages in a row went wrong, the networks are left alone. */
 const GIVE_UP_AFTER = 2;
 let failures = 0;
 
-export function canReadWithNetworks({ language, mode }) {
-  return language === 'uig' && MODES.has(mode) && failures < GIVE_UP_AFTER && isSupported();
+/** @param {{language: string, cleanup?: string}} options  cleanup: a clean-up preset from the settings */
+export function canReadWithNetworks({ language, cleanup = 'auto' }) {
+  return language === 'uig' && CLEANUPS.has(cleanup) && failures < GIVE_UP_AFTER && isSupported();
+}
+
+/** Somebody has chosen a picture: load the networks while they look at it. */
+export function warmReader(options) {
+  if (canReadWithNetworks(options)) warmUp();
 }
 
 /**
  * @param {string|Blob} source
  * @param {object} options
  * @param {string} options.language
- * @param {string} options.mode              id of a SEGMENTATION_MODES entry
+ * @param {string} [options.mode]            id of a SEGMENTATION_MODES entry
+ * @param {string} [options.cleanup]         a clean-up preset from the settings
  * @param {{brightness?: number, contrast?: number, rotation?: number}} [options.adjustments]
  * @param {boolean} [options.straighten]     cut a photographed page out and correct its perspective
  * @param {boolean} [options.mobile]
@@ -42,9 +55,9 @@ export function canReadWithNetworks({ language, mode }) {
  * @returns {Promise<{result: import('../types').OcrResult, info: object}|null>}
  */
 export async function readWithNetworks(source, {
-  language, mode, adjustments, straighten = true, mobile = false, steps = [], onProgress,
+  language, mode = 'auto', cleanup, adjustments, straighten = true, mobile = false, steps = [], onProgress,
 }) {
-  if (!canReadWithNetworks({ language, mode })) return null;
+  if (!canReadWithNetworks({ language, cleanup })) return null;
   const started = Date.now();
   try {
     const prepared = await runPipelineOffThread(await toRaster(source), {
@@ -55,7 +68,7 @@ export async function readWithNetworks(source, {
     const dataUrl = prepared.steps.length || typeof source !== 'string' ? toDataUrl(image, { type: 'image/jpeg', quality: 0.92 }) : source;
     onProgress?.(100, 'prepare');
 
-    const { turn, ...page } = await readPage(image, { workers: workersFor({ mobile }), onProgress });
+    const { turn, ...page } = await readPage(image, { ...LAYOUTS[mode], workers: workersFor({ mobile }), onProgress });
     failures = 0;
     if (!letterCount(page.text)) return null;
     const allSteps = [...steps, ...prepared.steps, ...(turn ? [`turned the page by ${90 * turn}°`] : [])];

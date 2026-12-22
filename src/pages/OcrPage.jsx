@@ -33,6 +33,7 @@ import {
 } from '../ai';
 import { userDictionary, getLexicon } from '../correction';
 import { openPdf, isPdfFile } from '../pdf/render';
+import { isTiffFile, readTiff } from '../utils/tiff';
 import { downloadBlob, joinPagesForText } from '../export/bytes';
 import { directionFor } from '../ocr/layout';
 import {
@@ -62,7 +63,7 @@ import { rotateDataUrl, normalizeAngle } from '../utils/rotateImage';
 import { cropDataUrl, isWholeImage } from '../utils/cropImage';
 import RegionSelector from '../components/RegionSelector';
 import { unsureSpans, UNSURE_BELOW } from '../ocr/unsure';
-import { canReadWithNetworks, readWithNetworks, stopReaders } from '../ocr/neural';
+import { canReadWithNetworks, readWithNetworks, stopReaders, warmReader } from '../ocr/neural';
 import { ocrPage as ocrPageCopy } from '../content/landing';
 
 // Parts needed only after a click (or while reading) load on demand, and are
@@ -749,22 +750,24 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
     setImageAdjustments({ brightness: 100, contrast: 100, rotation: 0 });
   };
 
+  /**
+   * On a phone, a smaller copy of the picture: a photo there can fill its memory.
+   * Small print needs the size: with 1400 pixels a photographed newspaper sheet
+   * had twice as many wrong words as with 1800 or more.
+   */
+  const fitForDevice = async (dataUrl) => {
+    if (!isMobile()) return dataUrl;
+    try {
+      return await downscaleToDataUrl(dataUrl, 2000, 0.85);
+    } catch (err) {
+      console.warn('Downscale failed, using original:', err);
+      return dataUrl;
+    }
+  };
+
   const readImageFile = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = async (e) => {
-      let imageData = e.target.result;
-      // Compress on mobile to avoid running the WASM heap out of memory.
-      // The preprocessing pipeline upscales again where the text is too small,
-      // so this costs little in accuracy.
-      if (isMobile()) {
-        try {
-          imageData = await downscaleToDataUrl(imageData, 1400, 0.8);
-        } catch (err) {
-          console.warn('Downscale failed, using original:', err);
-        }
-      }
-      resolve(imageData);
-    };
+    reader.onload = (e) => resolve(fitForDevice(e.target.result));
     reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
     reader.readAsDataURL(file);
   });
@@ -774,11 +777,13 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
    * contributes one page per sheet. PDF pages render lazily.
    */
   const processFiles = async (fileList) => {
-    const files = Array.from(fileList ?? []).filter((f) => f && (f.type.startsWith('image/') || isPdfFile(f)));
+    const files = Array.from(fileList ?? []).filter((f) => f && (f.type.startsWith('image/') || isPdfFile(f) || isTiffFile(f)));
     if (!files.length) return;
 
     resetDocumentState();
     setIsLoadingInput(true);
+    // These pages will be read in a moment: load what that takes meanwhile.
+    warmReader({ language, cleanup: preprocessPreset });
 
     try {
       const loaded = [];
@@ -797,6 +802,12 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
             });
             loaded.push(created);
             thumbJobs.push({ id: created.id, run: () => pdf.renderThumbnail(n) });
+          }
+        } else if (isTiffFile(file)) {
+          const pictures = await readTiff(file);
+          for (const [i, picture] of pictures.entries()) {
+            const data = await fitForDevice(picture);
+            loaded.push(makePage({ name: pictures.length > 1 ? `${file.name} · ${i + 1}` : file.name, image: data, thumb: data }));
           }
         } else {
           const data = await readImageFile(file);
@@ -1015,6 +1026,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
     const { result, info } = await readWithNetworks(source, {
       language,
       mode: segmentationMode,
+      cleanup: preprocessPreset,
       adjustments,
       straighten: straightenPage,
       mobile: isMobile(),
@@ -1150,7 +1162,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
       // One Tesseract worker first, so the language model is downloaded (and
       // cached) once; the other workers then start from the cache. The line
       // reader sees to that itself.
-      if (lanes > 1 && !canReadWithNetworks({ language, mode: segmentationMode })) {
+      if (lanes > 1 && !canReadWithNetworks({ language, cleanup: preprocessPreset })) {
         setProgressPhase('load');
         await warmUpWorker(language, (_value, phase) => setProgressPhase(phase === 'load' ? 'load' : lastPhase));
       }
@@ -1582,7 +1594,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                   type="file"
                   ref={fileInputRef}
                   onChange={handleImageUpload}
-                  accept="image/*,application/pdf"
+                  accept="image/*,.tif,.tiff,application/pdf"
                   multiple
                   className="hidden"
                 />
@@ -1688,7 +1700,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                     <div>
                       <label className={`text-sm ${textMutedClass} flex items-center gap-2 mb-2`}>
                         <Wand2 className="w-4 h-4" /> <T v={ui.enhance} />
-                        <T v={presetHints[preprocessPreset]} className="text-xs" />
+                        <T v={language === 'uig' && preprocessPreset === 'auto' ? presetHints.lines : presetHints[preprocessPreset]} className="text-xs" />
                       </label>
                       <div className="flex flex-wrap gap-2">
                         {PRESETS.map((preset) => (
@@ -1857,6 +1869,19 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                   darkMode={darkMode}
                   processingIndex={batch ? batch.active : (isProcessing ? activePage : null)}
                 />
+  );
+  /** One picture, and nothing to read in it: say so, rather than just showing the button again. */
+  const noTextNote = !isMultiPage && !isProcessing && page?.outcome === 'empty' && !text && (
+    <p
+      role="status"
+      data-testid="no-text"
+      className={`rounded-xl border px-4 py-3 flex items-start gap-3 text-sm ${
+        darkMode ? 'bg-amber-500/10 border-amber-500/30 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-900'
+      }`}
+    >
+      <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+      <T v={ui.noText} />
+    </p>
   );
   const batchSummaryBox = batchSummary && (batchSummary.empty.length > 0 || batchSummary.failed.length > 0) && (
                   <div
@@ -2446,6 +2471,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                 {preprocessBox}
                 {/* While reading: the status pill (orb, step, one steady
                     percentage). Otherwise the Extract text button(s). */}
+                {noTextNote}
                 {isProcessing ? processingStatus : processButtons}
               </div>
             )}

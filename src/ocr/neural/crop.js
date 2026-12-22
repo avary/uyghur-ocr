@@ -56,8 +56,8 @@ export function pageInput(image, longest = FINDER_SIZE) {
  * @returns {{data: Float32Array, width: number, height: number, scale: number}}
  *   scale: picture pixels per reader pixel along the line
  */
-export function lineInput(image, box) {
-  const ideal = Math.round((box.width / Math.max(1, box.height)) * LINE_HEIGHT);
+export function lineInput(image, box, stretch = Number(globalThis.process?.env?.STRETCH ?? 1)) {
+  const ideal = Math.round((box.width / Math.max(1, box.height)) * LINE_HEIGHT * stretch);
   const inked = Math.min(MAX_LINE_WIDTH, Math.max(8, ideal));
   const width = Math.max(MIN_LINE_WIDTH, Math.ceil(inked / 8) * 8);
   const along = box.width / inked;
@@ -96,6 +96,9 @@ const POINTS = 10;
 const BOTH_WAYS = 1.6;
 const ONE_WAY = 2.7;
 
+/** ... with lines this near on both sides of it. */
+const BESIDE = 3;
+
 /**
  * Where the gap between two columns runs through a box. In narrow columns the
  * finder sometimes takes two lines for one. A space between two words is white
@@ -133,28 +136,49 @@ export function columnGaps(image, box, least) {
     return high - low;
   });
   const limit = EMPTY * [...range].sort((a, b) => a - b)[Math.floor(width * 0.8)];
-  const runs = (x, way) => {
+  const white = (x, way) => {
     const paper = grid[middle * width + x];
     let y = 0;
     while (y < middle && Math.abs(grid[(middle + way * (y + 1)) * width + x] - paper) < limit) y += 1;
     return y;
   };
-  const isGap = (x) => {
-    if (!(range[x] < limit)) return false;
-    const up = runs(x, -1);
-    const down = runs(x, 1);
-    return Math.max(up, down) >= middle || Math.min(up, down) >= BOTH_WAYS * POINTS;
+  const empty = Array.from(range, (r, x) => (r < limit ? { up: white(x, -1), down: white(x, 1) } : null));
+
+  // White above the first line of a page, or under the last, says nothing:
+  // there must be lines on both sides of the gap.
+  const hasInk = (from, to, way) => {
+    for (let x = Math.max(0, from); x < Math.min(width, to); x++) {
+      let low = 255;
+      let high = 0;
+      for (let y = POINTS; y <= middle; y++) {
+        const v = grid[(middle + way * y) * width + x];
+        if (v < low) low = v;
+        if (v > high) high = v;
+      }
+      if (high - low >= limit) return true;
+    }
+    return false;
   };
+  const between = (from, to, way) => hasInk(from - BESIDE * POINTS, from, way) && hasInk(to, to + BESIDE * POINTS, way);
 
   const gaps = [];
-  let start = 0;
-  for (let x = 0; x <= width; x++) {
-    if (x < width && isGap(x)) continue;
-    // White at an end of the box is only its margin.
-    if (start > 0 && x < width && x - start >= least * POINTS) gaps.push({ from: start * step, to: x * step });
-    start = x + 1;
+  for (const { goesOn, ways } of [
+    { goesOn: ({ up, down }) => Math.min(up, down) >= BOTH_WAYS * POINTS, ways: [-1, 1] },
+    { goesOn: ({ up }) => up >= middle, ways: [-1] },
+    { goesOn: ({ down }) => down >= middle, ways: [1] },
+  ]) {
+    let start = 0;
+    for (let x = 0; x <= width; x++) {
+      if (empty[x] && goesOn(empty[x])) continue;
+      const from = start;
+      start = x + 1;
+      // White at an end of the box is only its margin.
+      if (!from || x === width || x - from < least * POINTS) continue;
+      if (gaps.some((gap) => gap.from < x && gap.to > from) || !ways.some((way) => between(from, x, way))) continue;
+      gaps.push({ from, to: x });
+    }
   }
-  return gaps;
+  return gaps.sort((a, b) => a.from - b.from).map(({ from, to }) => ({ from: from * step, to: to * step }));
 }
 
 /**

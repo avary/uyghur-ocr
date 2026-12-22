@@ -32,8 +32,19 @@ const STICKS_OUT_SHARE = 0.25;
 /** Lines on each side of a gutter. */
 const MIN_SIDE = 2;
 
-/** Lines of a text column are typically at least this long, in line heights. */
+/** Most of the text of a column is in lines at least this long, in line heights. */
 const MIN_COLUMN = 5.5;
+
+/** To see how far the columns lean, ends of lines are compared this many line heights apart. */
+const LEAN_NEAR = 8;
+const LEAN_FAR = 40;
+
+/** Columns lean by no more than this: sideways per way down. Differences below the other are noise. */
+const MAX_LEAN = 0.08;
+const LEAN_NOISE = 0.006;
+
+/** Pairs of lines it takes to tell. */
+const MIN_PAIRS = 30;
 
 /** Two boxes stand on one row when they share this much of the lower one's height. */
 const SAME_ROW = 0.5;
@@ -79,6 +90,48 @@ function level(boxes, mirror = 1) {
   });
 }
 
+/**
+ * Set the columns upright. On a photo taken a little from the side or from
+ * below they lean, and a narrow gutter no longer has room for a straight line.
+ * The lines of a column begin, and mostly end, below each other: how far they
+ * move sideways on the way down shows the lean, in each half of the page.
+ */
+function setUpright(lines) {
+  const slopes = [];
+  lines.forEach((line, i) => {
+    for (const other of lines.slice(i + 1)) {
+      const down = (other.y - line.y) / Math.max(line.height, other.height);
+      if (down < LEAN_NEAR || down > LEAN_FAR) continue;
+      for (const end of ['x0', 'x1']) {
+        const slope = (other[end] - line[end]) / (other.y - line.y);
+        if (Math.abs(slope) < MAX_LEAN) slopes.push({ x: line[end], slope });
+      }
+    }
+  });
+  if (slopes.length < MIN_PAIRS) return lines;
+
+  const mean = (values) => values.reduce((sum, v) => sum + v, 0) / values.length;
+  const middle = median(slopes.map((s) => s.x));
+  const [left, right] = [slopes.filter((s) => s.x < middle), slopes.filter((s) => s.x >= middle)]
+    .map((half) => (half.length < MIN_PAIRS ? slopes : half))
+    .map((half) => ({ x: mean(half.map((s) => s.x)), slope: mostCommon(half.map((s) => s.slope)) }));
+  const change = right.x > left.x ? (right.slope - left.slope) / (right.x - left.x) : 0;
+  const { y } = lines[lines.length >> 1];
+  const upright = (x, line) => x - (left.slope + change * (x - left.x)) * (line.y - y);
+  return lines.map((line) => ({ ...line, x0: upright(line.x0, line), x1: upright(line.x1, line) }));
+}
+
+/** The value around which most of the others lie. */
+function mostCommon(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  let best = [0, 0];
+  for (let from = 0, to = 0; from < sorted.length; from++) {
+    while (to < sorted.length && sorted[to] - sorted[from] <= 2 * LEAN_NOISE) to += 1;
+    if (to - from > best[1] - best[0]) best = [from, to];
+  }
+  return median(sorted.slice(...best));
+}
+
 /** The nearest line that ends before `line` begins, on about the same row. */
 function neighbour(lines, line) {
   let best = null;
@@ -90,16 +143,19 @@ function neighbour(lines, line) {
 
 /**
  * @param {import('./boxes').TiltedBox[]} boxes
- * @param {{direction?: 'rtl'|'ltr'}} [options]
+ * @param {object} [options]
+ * @param {'rtl'|'ltr'} [options.direction]
+ * @param {boolean} [options.across]  read every row from edge to edge, whatever
+ *   gutters there are: couplets stand in two columns too
  * @returns {{rows: Array<{items: number[], paragraph: boolean}>, columns: number}}
  *   rows in reading order: `items` are indices into `boxes`, first read first;
  *   `paragraph` says that a new paragraph starts here. `columns` is the most
  *   that stand side by side
  */
-export function readingOrder(boxes, { direction = 'rtl' } = {}) {
+export function readingOrder(boxes, { direction = 'rtl', across = false } = {}) {
   // On a level page, with "read first" always on the right.
-  const lines = level(boxes, direction === 'rtl' ? 1 : -1);
-  const { parts, columns } = split(lines.sort((a, b) => a.y - b.y));
+  const lines = setUpright(level(boxes, direction === 'rtl' ? 1 : -1).sort((a, b) => a.y - b.y));
+  const { parts, columns } = across ? { parts: [lines], columns: 1 } : split(lines);
   return { rows: parts.flatMap(toRows), columns };
 }
 
@@ -203,8 +259,7 @@ function followGutter(lines, start, from, to) {
   const first = beside.filter(isFirst);
   const second = beside.filter((l) => !isFirst(l));
   if (Math.min(first.length, second.length) < MIN_SIDE) return null;
-  const long = (side) => median(side.map((l) => (l.x1 - l.x0) / l.height)) >= MIN_COLUMN;
-  if (!long(first) || !long(second)) return null;
+  if (typicalLength(first) < MIN_COLUMN || typicalLength(second) < MIN_COLUMN) return null;
   return {
     size: Math.min(first.length, second.length) + (strip.to - strip.from) / (1e4 * lines[start].height),
     crossed,
@@ -213,6 +268,15 @@ function followGutter(lines, start, from, to) {
     second,
     below: lines.slice(bottom + 1),
   };
+}
+
+/** Half of the text is in lines at least this long, in line heights. Where a
+ * line was found word by word, the words weigh little. */
+function typicalLength(lines) {
+  const lengths = lines.map((l) => (l.x1 - l.x0) / l.height).sort((a, b) => b - a);
+  const half = lengths.reduce((sum, v) => sum + v, 0) / 2;
+  let sum = 0;
+  return lengths.find((length) => { sum += length; return sum >= half; });
 }
 
 /** The rows of one column, with the pieces of each row in reading order. */
