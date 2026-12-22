@@ -6,6 +6,7 @@ fixes OCR errors, so changes to either can be judged by numbers.
 ```sh
 CHROMIUM_PATH=/path/to/chromium npm run bench              # 10 pages, clean + degraded, seed vs wiki lexicon
 npm run bench -- --pages 30 --lexicon wiki
+npm run bench -- --conditions shadow,faded,table          # poor photos and scans
 npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png + name.gt.txt
 ```
 
@@ -17,8 +18,13 @@ npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png
   (`corpus/ugwiki-heldout.txt`). Every 20th article is excluded from the
   lexicon build, so the lexicon has never seen benchmark text.
 - **Images**: rendered in Chromium with the app's bundled font (ALKATIP Gezit),
-  `clean`, or `degraded` (blur, reduced contrast, 0.6° rotation, JPEG q55).
-- **OCR**: tesseract.js with the `uig` LSTM model, as in the app.
+  `clean`, `degraded` (blur, reduced contrast, 0.6° rotation, JPEG q55), `shadow`
+  (half the page in shadow), `faded` (pale ink on grey paper) or `table`
+  (photographed at an angle on a dark table).
+- **Cleaning**: each page goes through the app's own cleaning (`src/preprocess/`)
+  first; `--no-prepare` skips it. Until 2026-12-22 the benchmark always skipped it,
+  which is how the shadow problem below went unnoticed.
+- **OCR**: tesseract.js with the app's model.
 - **Metrics**: CER/WER with unit-cost Levenshtein after safe normalisation
   (whitespace and line breaks ignored). For the correction engine, OCR words
   are aligned to reference words; *recall* = wrong words flagged, *precision* =
@@ -31,40 +37,88 @@ text so any surprising number can be traced.
 
 ## Current results
 
-`npm run bench -- --pages 20 --lexicon wiki`, 2026-12-22, with skipped-line
-recovery. `--stock` reads with Tesseract's `uig` model alone, as the app did
-before it had two models; `--model FILE` reads with any other traineddata file.
+`npm run bench -- --pages 20 --lexicon wiki --conditions clean,degraded,shadow,faded,table`,
+2026-12-22: page cleaning, our model and skipped-line recovery, as in the app.
+
+| condition | CER | WER | WER with the old cleaning |
+|---|---|---|---|
+| clean | 0.4% | 1.3% | 1.7% |
+| degraded | 1.3% | 3.3% | **1.5%** |
+| shadow | 1.0% | 2.1% | 83.5% |
+| faded | 0.5% | 1.7% | 121.9% |
+| table | 1.2% | 3.0% | 2.4% |
+
+Lightly blurred pages (`degraded`) got worse: 38 wrong words instead of 15, of
+about 1,150. The old cleaning turned every page black and white at double size,
+which helps there and does harm nearly everywhere else. A page photographed in
+perfect light (`table`) is read about as well either way.
+
+### Poor photos and old print
+
+112 imitation pages, made to be harder than the benchmark's: 4 layouts (book, two
+columns, small print, title page) in 4 fonts, each captured in 7 ways. Fonts, text
+and damage are different from those the cleaning was tuned on. Old and new cleaning,
+same model, words wrong; the last two columns are 28 of these pages read by the
+whole app in a browser, with its corrections.
+
+| page | old | new | app, old | app, new |
+|---|---|---|---|---|
+| clean | 9.5% | 10.1% | 5.4% | 7.3% |
+| faded ink on grey paper | 166.3% | 7.0% | 173.9% | 4.9% |
+| hard shadow across the text | 80.3% | 8.3% | 92.2% | 6.1% |
+| phone photo: soft shadows, blur, curved page | 62.8% | 13.9% | 82.8% | 13.2% |
+| photographed on a table | 20.6% | 12.6% | 13.7% | 9.6% |
+| dark panel with pale text | 22.8% | 22.7% | 14.6% | 13.9% |
+| old book: broken ink, print showing through | 55.0% | 50.7% | 57.2% | 50.3% |
+| **all** | **59.6%** | **17.9%** | **63.7%** | **14.6%** |
+
+(Over 100% means more words were made up than the page has.) Three things were wrong:
+the edge of a shadow was taken for the edge of the page, and the text beyond it cut
+off; shadows were never removed; and the size of the letters was measured far too
+small, so ordinary type was enlarged, which makes it harder to read. These pages are
+computer-made imitations; real photos are still to be measured. Old books remain the
+weak spot. The fonts may not be passed on, so this set is not in the repository.
+
+### Models compared, without page cleaning
+
+`npm run bench -- --pages 20 --lexicon wiki --no-prepare`, 2026-12-22, with skipped-line
+recovery. `--stock` reads with Tesseract's `uig` model alone; `--model FILE` reads
+with any other traineddata file.
 
 | models | condition | CER | WER | recall | precision | top-1 | top-5 |
 |---|---|---|---|---|---|---|---|
-| `ukij` + `uig` (the app) | clean | 0.5% | 1.4% | 55.6% | 18.9% | 33.3% | 50.0% |
-| `ukij` + `uig` (the app) | degraded | 1.2% | 2.5% | 54.2% | 24.1% | 37.5% | 41.7% |
+| **ours (the app)** | clean | 0.3% | 1.3% | 100.0% | 27.6% | 50.0% | 75.0% |
+| **ours (the app)** | degraded | 1.3% | 3.0% | 62.9% | 34.4% | 42.9% | 51.4% |
+| `ukij` + `uig` (before) | clean | 0.5% | 1.4% | 55.6% | 18.9% | 33.3% | 50.0% |
+| `ukij` + `uig` (before) | degraded | 1.2% | 2.5% | 54.2% | 24.1% | 37.5% | 41.7% |
 | `uig` alone | clean | 1.6% | 7.3% | 84.7% | 75.5% | 71.0% | 77.1% |
 | `uig` alone | degraded | 2.1% | 7.6% | 87.9% | 73.6% | 71.8% | 79.0% |
 
-Since this run the texts are compared as the app shows them (› put back to ،, no
-space before a comma or full stop), so CER is lower than in older tables.
+So few words are wrong now (16 and 35) that recall and suggestions are rough.
+Texts are compared as the app shows them (› put back to ،, no space before a
+comma or full stop), so CER is lower than in older tables. In the whole app
+(`npm run eval:autocorrect -- --demo 12`: small, blurred and noisy pages) the old
+pair and our model were equal with the old cleaning: CER 1.5%, WER 2.7%. On a
+later run of it, old → new cleaning: CER 1.4% → 2.0%, WER 4.3% → 3.0%.
 
-In the whole app (`npm run eval:autocorrect -- --demo 12`: small, blurred and
-noisy pages, correction off), `uig` alone → both: CER 3.2% → 1.5%, WER 10.7% →
-2.7%.
+### Our model, by typeface
 
-### Two models, by typeface
-
-26 clean rendered sentences per font, `uig` alone → both (CER, WER):
+30 clean lines per font, `ukij` + `uig` → ours (CER, WER). The sentences are not
+in the training text. Except for Noto, neither are the fonts:
 
 | fonts | CER | WER |
 |---|---|---|
-| 13 Uyghur text fonts (ALKATIP Gezit, Kitab, Basma, Basma Tom, Tor, Tuz, Esliye; UKIJ Tuz, Tuz Bold, Basma, Ekran, Qara, Tor) | 3.8% → 0.3% | 9.6% → 2.6% |
-| Noto Naskh, Noto Sans, Noto Kufi Regular and Bold | 2.9% → 1.7% | 5.7% → 9.8% |
-| ALKATIP Kufi (display) | 31.6% → 10.3% | 76.6% → 40.3% |
+| Noto Naskh, Noto Sans, Noto Kufi Regular and Bold (trained on) | 1.7% → 0.3% | 9.3% → 2.2% |
+| 3 Kufi fonts (ALKATIP Kufi, UKIJ Kufi Tar, Alpsoft Kufi Yay) | 24.7% → 6.0% | 70.6% → 29.0% |
+| 13 Uyghur text and display fonts | 6.0% → 5.5% | 15.3% → 11.6% |
+| Numbers, dates, brackets and quotes, 10 lines in 5 of those fonts | 4.4% → 2.9% | 14.0% → 7.9% |
 
-UKIJ Title, a decorative font, is unreadable with either. So the pair is much
-better on the typefaces of Uyghur books and gets more words wrong on Noto web
-fonts, Kufi above all. The `ukij` model may have been trained on some of the
-Uyghur fonts; real scans are still to be measured. Picking, line by line, the
-reading with more words in the word list was better still (all fonts: WER 12.3% →
-10.8%) but takes about twice the time; not done yet.
+One of the 13, UKIJ Mejnuntal, is so decorative that neither can read it; it makes
+up most of that row's errors. On whole pages in ordinary book type the two are
+about equal, sometimes one a little better, sometimes the other. Two training
+settings were compared, and the one that did better on pages was kept, so expect
+real gains to be a little smaller. All of this is computer-made text: real scans
+are still to be measured. How it was trained: [training/](../training/).
 
 The sections below are the history of how it got there, each measured at the time.
 

@@ -11,6 +11,9 @@ import {
   pad,
   resize,
   rotate,
+  flattenBackground,
+  stretchContrast,
+  paleTextShare,
 } from '../ops';
 import { createRaster, rasterFromGray, toGrayArray } from '../raster';
 import { addGradient, addSpeckle, getPixel, makeBimodal, makeFlat, makeTextPage } from './fixtures';
@@ -248,6 +251,56 @@ function paleTextOnColouredPage() {
   }
   return rasterFromGray(width, height, gray);
 }
+
+describe('flattenBackground', () => {
+  it('makes shaded paper white and keeps the ink dark', () => {
+    const page = addGradient(makeTextPage({ width: 400, height: 300, margin: 30, lineHeight: 5, gap: 14 }), 0.6);
+    const out = toGrayArray(flattenBackground(page));
+    for (const x of [35, 200, 365]) {
+      expect(out[45 * 400 + x]).toBeGreaterThan(240); // between lines
+      expect(out[32 * 400 + x]).toBeLessThan(30); // in a line
+    }
+  });
+
+  it('leaves no dark rim along the hard edge of a shadow', () => {
+    const page = makeFlat(400, 300, 240);
+    for (let y = 0; y < 300; y++) for (let x = 200; x < 400; x++) for (let c = 0; c < 3; c++) page.data[(y * 400 + x) * 4 + c] = 100;
+    const out = toGrayArray(flattenBackground(page));
+    const dark = [...out.subarray(150 * 400, 151 * 400)].filter((v) => v < 200).length;
+    expect(dark).toBeLessThan(6);
+  });
+
+  it('does not brighten a dark table to paper white', () => {
+    const page = makeFlat(400, 300, 20);
+    for (let y = 0; y < 300; y++) for (let x = 0; x < 200; x++) for (let c = 0; c < 3; c++) page.data[(y * 400 + x) * 4 + c] = 240;
+    expect(toGrayArray(flattenBackground(page))[150 * 400 + 350]).toBeLessThan(90);
+  });
+});
+
+describe('stretchContrast', () => {
+  it('turns faded ink black and grey paper white, and keeps the greys between in order', () => {
+    const page = makeTextPage({ width: 200, height: 150, ink: 150, paper: 210 });
+    page.data[0] = 180; page.data[1] = 180; page.data[2] = 180; // the edge of a letter
+    const out = toGrayArray(stretchContrast(page));
+    expect(out[24 * 200 + 100]).toBeLessThan(5);
+    expect(out[5 * 200 + 100]).toBe(255);
+    expect(out[0]).toBeGreaterThan(80);
+    expect(out[0]).toBeLessThan(200);
+  });
+
+  it('leaves an empty page alone', () => {
+    expect(toGrayArray(stretchContrast(makeFlat(50, 50, 200)))[0]).toBe(200);
+  });
+});
+
+describe('paleTextShare', () => {
+  it('sees a dark panel with pale text, and none on ordinary or shaded pages', () => {
+    const page = makeTextPage({ width: 600, height: 600, lineHeight: 3, gap: 14 });
+    expect(paleTextShare(page)).toBe(0);
+    expect(paleTextShare(flattenBackground(addGradient(page, 0.6)))).toBe(0);
+    expect(paleTextShare(makeTextPage({ width: 600, height: 600, lineHeight: 3, gap: 14, inverted: true, ink: 80 }))).toBeGreaterThan(0.1);
+  });
+});
 
 describe('binarizeSauvola polarity', () => {
   const strokeInk = (img) => {

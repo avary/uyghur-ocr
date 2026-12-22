@@ -15,20 +15,28 @@ import {
   binarizeGlobal,
   binarizeSauvola,
   brightnessContrast,
+  flattenBackground,
   grayscale,
   invert,
   medianFilter,
+  paleTextShare,
   pad,
   resize,
   rotate,
+  stretchContrast,
 } from './ops';
 
 /**
- * Tesseract's line models are trained on roughly 300 DPI scans, where a typical
- * text line is about this tall. Feeding it much smaller text is the single most
- * common cause of poor results on phone photos.
+ * Letters shorter than this (type below about 18 px) are read better enlarged,
+ * to about TARGET_TEXT_HEIGHT. Taller ones are read worse: measured on rendered
+ * pages, doubling 9–16 px type halves the errors, and doubling 32 px type more
+ * than triples them. See `measureLetterHeight` for what is measured.
  */
-const TARGET_TEXT_HEIGHT = 32;
+const MIN_TEXT_HEIGHT = 13;
+const TARGET_TEXT_HEIGHT = 24;
+
+/** Before a threshold, which leaves no grey edges, type of any size gains from being enlarged. */
+const UPSCALE_THRESHOLDED = 2;
 
 /** Never upscale beyond this; past ~3x there is no new information to recover
  * and the memory cost on mobile becomes the binding constraint. */
@@ -53,6 +61,15 @@ const NOISE_DESPECKLE_THRESHOLD = 0.015;
  * correct across the whole frame. A flat scan measures 0.00; a photo lit
  * noticeably from one side measures 0.15 and up. */
 const UNEVEN_ILLUMINATION_THRESHOLD = 0.1;
+
+/** How far inside its outline a photographed page is cut, as a share of its half-width. */
+const TRIM = 0.015;
+
+/** Above this unevenness the light is evened out. A flat scan measures 0.00. */
+const EVEN_LIGHT_THRESHOLD = 0.04;
+
+/** Pages with more pale-on-dark text than this are thresholded instead. */
+const MAX_PALE_TEXT = 0.04;
 
 export const PRESETS = /** @type {const} */ ([
   'auto',
@@ -131,7 +148,8 @@ function planFor(preset, stats) {
     case 'photo':
       return {
         deskew: true,
-        binarize: true,
+        even: true,
+        binarize: false, // see `document`
         denoise: stats.noise > NOISE_DESPECKLE_THRESHOLD,
         upscale: true,
         // A wider window tolerates the slow illumination gradients typical of
@@ -155,7 +173,11 @@ function planFor(preset, stats) {
     default:
       return {
         deskew: true,
-        binarize: true,
+        even: true,
+        // Black and white throws away the grey edges of the letters, and on
+        // faded pages the letters themselves: measured, it made five times as
+        // many wrong words there. The model was trained on grey.
+        binarize: false,
         denoise: stats.noise > NOISE_DESPECKLE_THRESHOLD,
         upscale: true,
         sauvola: { window: 25, k: 0.2 },
@@ -171,7 +193,7 @@ function planFor(preset, stats) {
  */
 export function upscaleFactor(stats, maxEdge = MAX_EDGE) {
   if (!stats.textHeight || stats.textHeight <= 0) return 1;
-  if (stats.textHeight >= TARGET_TEXT_HEIGHT * 0.8) return 1;
+  if (stats.textHeight >= MIN_TEXT_HEIGHT) return 1;
 
   const wanted = Math.min(MAX_UPSCALE, TARGET_TEXT_HEIGHT / stats.textHeight);
   const longestEdge = Math.max(stats.width, stats.height);
@@ -220,22 +242,59 @@ export function runPipeline(input, options = {}) {
   if (options.straighten !== false && requestedPreset !== 'none' && requestedPreset !== 'screenshot') {
     const page = findPage(img);
     if (page) {
-      img = warpPerspective(img, page.corners, { maxEdge: Math.max(maxEdge, 3000) });
+      // A little inside the outline: a sliver of table left along the edge
+      // makes Tesseract's layout analysis drop lines.
+      const [cx, cy] = [0, 1].map((i) => page.corners.reduce((s, c) => s + c[i], 0) / 4);
+      const inside = page.corners.map(([x, y]) => [x + (cx - x) * TRIM, y + (cy - y) * TRIM]);
+      img = warpPerspective(img, inside, { maxEdge: Math.max(maxEdge, 3000) });
       straightened = page.corners;
       steps.push(`straighten page (perspective corrected; the page filled ${Math.round(page.coverage * 100)}% of the photo)`);
     }
   }
 
   // 2. Measure, then decide.
-  const stats = analyze(img);
+  let stats = analyze(img);
   const preset = requestedPreset === 'auto' ? resolvePreset(stats) : requestedPreset;
+
+  // 2b. Shadows: even out the light before anything else is decided, because a
+  //     shadow upsets every later measurement (threshold, polarity, skew, size).
   steps.push(`preset: ${preset}${requestedPreset === 'auto' ? ' (auto-detected)' : ''}`);
+  const uneven = stats.illumination > EVEN_LIGHT_THRESHOLD;
+  let evened = planFor(preset, stats).even || (uneven && preset !== 'none' && requestedPreset !== 'screenshot');
+  let paleText = false;
+  if (evened) {
+    const { illumination } = stats;
+    const before = img;
+    img = flattenBackground(before);
+    stats = analyze(img);
+    // Half in shadow, a page can look light-on-dark. Still so in even light?
+    // Then it is, and the paper has to be found on the negative.
+    if (stats.likelyInverted) {
+      img = flattenBackground(invert(before));
+      stats = analyze(img);
+      steps.push('invert (light-on-dark detected)');
+    }
+    // Panels with pale text on a page of dark text: evening out the light
+    // cannot serve both, a threshold that looks at each region can.
+    paleText = paleTextShare(img) > MAX_PALE_TEXT;
+    if (paleText) {
+      img = before;
+      stats = analyze(img);
+      evened = false;
+    } else {
+      img = stretchContrast(img);
+      steps.push(`even out the light (unevenness ${illumination.toFixed(2)})`);
+    }
+    stats = { ...stats, illumination };
+  }
 
   if (preset === 'none') {
     return { image: img, steps, stats, skewAngle: 0, preset, straightened };
   }
 
   const plan = planFor(preset, stats);
+  if (evened) plan.deskew = true;
+  if (paleText) plan.binarize = true;
   // Explicit overrides win over the preset's defaults.
   for (const key of ['deskew', 'denoise', 'binarize', 'upscale']) {
     if (typeof options[key] === 'boolean') plan[key] = options[key];
@@ -265,7 +324,10 @@ export function runPipeline(input, options = {}) {
   // 6. Upscale before thresholding so the threshold decision is made on
   //    interpolated, smoother strokes rather than on a blocky original.
   if (plan.upscale) {
-    const factor = upscaleFactor(stats, maxEdge);
+    let factor = upscaleFactor(stats, maxEdge);
+    if (plan.binarize && stats.textHeight) {
+      factor = Math.max(factor, Math.min(UPSCALE_THRESHOLDED, maxEdge / Math.max(img.width, img.height)));
+    }
     if (factor > 1) {
       img = resize(img, img.width * factor, img.height * factor);
       steps.push(`upscale ${factor.toFixed(2)}x (text height ~${stats.textHeight}px)`);

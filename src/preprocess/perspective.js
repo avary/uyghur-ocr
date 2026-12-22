@@ -26,6 +26,16 @@ const MIN_FILL = 0.88;
 /** Page and surroundings must differ at least this much in brightness (0–255). */
 const MIN_CONTRAST = 25;
 
+/** The brightness must drop at least this much right at the page's edges (0–255).
+ * A shadow's edge is soft: across so narrow a strip it changes far less. */
+const MIN_EDGE_STEP = 18;
+/** ... and most of the drop must happen there, not further out. */
+const MIN_EDGE_SHARPNESS = 0.6;
+
+/** A page has margins. More ink than this right at the outline's edge, relative
+ * to the page as a whole, means a shadow's edge running through the text. */
+const MAX_INK_AT_EDGE = 0.5;
+
 /** Corners this close to the photo's own corners mean there is nothing to fix. */
 const NEAR_FRAME = 0.02;
 
@@ -221,6 +231,100 @@ function isConvex(quad) {
   return true;
 }
 
+/** The brightest value within r pixels: the paper, without the thin letters on it. */
+function brightest(gray, w, h, r) {
+  const rows = new Float64Array(w * h);
+  const out = new Float64Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let xx = Math.max(0, x - r); xx <= Math.min(w - 1, x + r); xx++) m = Math.max(m, gray[y * w + xx]);
+      rows[y * w + x] = m;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let yy = Math.max(0, y - r); yy <= Math.min(h - 1, y + r); yy++) m = Math.max(m, rows[yy * w + x]);
+      out[y * w + x] = m;
+    }
+  }
+  return out;
+}
+
+/**
+ * Is the outline a real edge? For each side: the median drop in brightness
+ * between two points a few pixels either side of it, and between two points
+ * four times as far apart. At the edge of a page both are the same; a shadow
+ * goes on getting darker. Sides along the photo's own border have no outside
+ * and do not count.
+ */
+function hasSharpEdges(quad, paper, w, h) {
+  const cx = quad.reduce((s, p) => s + p[0], 0) / 4;
+  const cy = quad.reduce((s, p) => s + p[1], 0) / 4;
+  for (let e = 0; e < 4; e++) {
+    const [ax, ay] = quad[e];
+    const [bx, by] = quad[(e + 1) % 4];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    let nx = -(by - ay) / len;
+    let ny = (bx - ax) / len;
+    if ((cx - ax) * nx + (cy - ay) * ny > 0) { nx = -nx; ny = -ny; } // point outwards
+    const drop = (reach) => {
+      const drops = [];
+      for (let t = 0.1; t <= 0.9; t += 0.02) {
+        const x = ax + t * (bx - ax);
+        const y = ay + t * (by - ay);
+        const outX = Math.round(x + nx * reach);
+        const outY = Math.round(y + ny * reach);
+        const inX = Math.round(x - nx * reach);
+        const inY = Math.round(y - ny * reach);
+        if ([outX, inX].some((v) => v < 0 || v >= w) || [outY, inY].some((v) => v < 0 || v >= h)) continue;
+        drops.push(paper[inY * w + inX] - paper[outY * w + outX]);
+      }
+      drops.sort((a, b) => a - b);
+      return drops.length < 8 ? null : drops[drops.length >> 1];
+    };
+    const near = drop(7);
+    if (near === null) continue;
+    const far = drop(28);
+    if (near < MIN_EDGE_STEP || (far !== null && near < far * MIN_EDGE_SHARPNESS)) return false;
+  }
+  return true;
+}
+
+/**
+ * How much ink lies right inside the outline, compared with the whole region.
+ * A page has blank margins; a shadow's edge runs straight through the text.
+ * Of the four edges the inkiest counts.
+ */
+function inkAtEdge(quad, raw, w, h) {
+  const paper = brightest(raw, w, h, 6);
+  const strip = [0, 0, 0, 0].map(() => ({ ink: 0, area: 0 }));
+  const all = { ink: 0, area: 0 };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let nearest = Infinity;
+      let edge = 0;
+      for (let e = 0; e < 4; e++) {
+        const [ax, ay] = quad[e];
+        const [bx, by] = quad[(e + 1) % 4];
+        const d = ((bx - ax) * (y + 0.5 - ay) - (by - ay) * (x + 0.5 - ax)) / (Math.hypot(bx - ax, by - ay) || 1);
+        if (d < nearest) { nearest = d; edge = e; }
+      }
+      if (nearest < 3) continue; // outside, or the edge itself
+      const ink = raw[y * w + x] < paper[y * w + x] * 0.85 ? 1 : 0;
+      all.ink += ink;
+      all.area += 1;
+      // Not along the photo's own border: a page may run out of the photo there.
+      const border = Math.min(x, y, w - 1 - x, h - 1 - y) < 10;
+      if (nearest < 9 && !border) { strip[edge].ink += ink; strip[edge].area += 1; }
+    }
+  }
+  if (!all.ink) return 0;
+  const density = all.ink / all.area;
+  return Math.max(...strip.map((s) => (s.area < 60 ? 0 : s.ink / s.area / density)));
+}
+
 /**
  * Find the page in a photo.
  *
@@ -275,6 +379,13 @@ export function findPage(img, { explain = false } = {}) {
   if (outsideCount < 0.03 * w * h) return no('fills the frame'); // fills the frame: nothing to straighten
   const contrast = inside / size - (outside - inside) / outsideCount;
   if (contrast < MIN_CONTRAST) return no('too little contrast');
+
+  // A shadow across a close-up of a page also leaves a light four-sided region.
+  // Cropping to it would throw text away, which is far worse than leaving a
+  // real page at its angle: when in doubt, do not crop.
+  const paper = brightest(raw, w, h, 3);
+  if (!hasSharpEdges(quad, paper, w, h)) return no('soft edge: a shadow, not a page');
+  if (inkAtEdge(quad, raw, w, h) > MAX_INK_AT_EDGE) return no('text up to the edge: a shadow, not a page');
 
   // Square to the frame (edges within 1° of level and upright): this is a
   // screenshot's panel or a page shot straight on, not a page at an angle.
