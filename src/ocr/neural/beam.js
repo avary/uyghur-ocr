@@ -15,7 +15,7 @@ const WIDTH = 12;
 const MIN_CHANCE = 1e-3;
 
 /** Weight of spelling against the picture. */
-const SPELLING = 0.4;
+const SPELLING = 0.3;
 
 /** What every letter earns: spelling makes each one cost something, and without
  * this the search would leave out letters it can hardly see. */
@@ -30,7 +30,7 @@ const SPACE = 0;
 const MIN_SPACE = 0.05;
 
 /** What a known word earns once it is complete. */
-const WORD = 1.5;
+const WORD = 2;
 
 /**
  * @param {Float32Array} scores  probabilities, step after step
