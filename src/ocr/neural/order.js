@@ -10,11 +10,12 @@
  *
  * A headline is often narrower than its article. Where it crosses one gutter and
  * nothing stands beside it, a new article begins there in every column; so it
- * does where it crosses none, but stands alone with white above and below.
+ * does where it crosses none, but stands alone with white above and below, or in
+ * the middle of the page.
  *
  * Pure geometry, tested with drawn pages.
  */
-import { findGutters, freeRows, standsAlone, tallGutters } from './gutters';
+import { findGutters, headlineRows, liesAcross, standsAlone, tallGutters } from './gutters';
 import { layOut, median, SAME_ROW } from './level';
 
 /** A new paragraph: this many times the usual distance to the line above. */
@@ -59,8 +60,9 @@ function split(lines, page) {
 
   const goesOn = (side, { y }) => side[0].y < y && side[side.length - 1].y > y;
   const headlines = [
-    ...freeRows(lines).filter(({ from }) => gutters.some(({ first, second }) => goesOn(first, lines[from]) && goesOn(second, lines[from]))),
-    ...gutters.flatMap((gutter) => gutter.crossed).filter((at) => standsAlone(lines, at)).map((at) => ({ from: at, to: at + 1 })),
+    ...headlineRows(lines, page.tall).filter(({ from }) => gutters.some(({ first, second }) => goesOn(first, lines[from]) && goesOn(second, lines[from]))),
+    ...gutters.flatMap((gutter) => gutter.crossed.filter((at) => standsAlone(lines, at) && liesAcross(lines[at], gutter, page.tall)))
+      .map((at) => ({ from: at, to: at + 1 })),
   ].sort((a, b) => a.from - b.from || b.to - a.to).filter(({ from }, i, all) => !i || from >= all[i - 1].to);
   if (headlines.length) {
     const ends = [...headlines, { from: lines.length, to: lines.length }];

@@ -176,6 +176,40 @@ describe('createReader', () => {
     await reader.release();
   });
 
+  it('looks again, from nearer, where the print is small', async () => {
+    const sizes = [];
+    /** A finder that marks lines of this height (pixels of a picture 2560 high), one every 80 pixels, from edge to edge but for a margin. */
+    const finder = (lineHeight) => ({
+      inputNames: ['in'],
+      outputNames: ['out'],
+      run: async ({ in: { dims: [, , height, width] } }) => {
+        sizes.push(height);
+        const data = new Float32Array(width * height);
+        for (let y = 0; y < height; y++) {
+          if ((((y + 0.5) * 2560) / height) % 80 < lineHeight) data.fill(0.9, y * width + (width >> 3), (y + 1) * width - (width >> 3));
+        }
+        return { out: { data, dims: [1, 1, height, width] } };
+      },
+      release: async () => {},
+    });
+    const find = (lineHeight) => {
+      const Tensor = class { constructor(type, data, dims) { Object.assign(this, { type, data, dims }); } };
+      const ort = { Tensor, InferenceSession: { create: async () => finder(lineHeight) } };
+      return createReader({ ort, finder: 'finder', lines: 'lines', classes: [''] }).find(page(640, 2560, []));
+    };
+    const large = await find(40);
+    expect(sizes.splice(0)).toEqual([1280]);
+    const small = await find(10);
+    expect(sizes).toHaveLength(2);
+    expect(sizes[1]).toBeGreaterThan(sizes[0]);
+    // Either way the boxes lie on the picture as it is.
+    for (const boxes of [large, small]) {
+      expect(boxes).toHaveLength(32);
+      expect(Math.max(...boxes.map((box) => box.cy))).toBeGreaterThan(2450);
+      expect(boxes.every((box) => Math.abs(box.cx - 320) < 8 && box.width > 480)).toBe(true);
+    }
+  });
+
   it('reads the picture itself as one line when the finder sees nothing', async () => {
     const reader = createReader({ ort: fakeRuntime([0, 1, 1, 2]), finder: 'finder', lines: 'lines', classes: ['', 'ب', 'ا', ' '] });
     const result = await readLines(cutPage(page(200, 50, [{ x0: 10, x1: 190, cy: 25 }]), []), reader.read);

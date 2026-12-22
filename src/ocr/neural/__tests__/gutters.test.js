@@ -101,6 +101,17 @@ describe('cutAtGutters', () => {
     expect(ends(boxes)[26]).toEqual([180, 420]);
   });
 
+  it('leaves it whole, too, where it only stands in the middle, with no more white round it than any line', () => {
+    const page = twoColumns(26);
+    page[13] = row([[180, 299], [308, 420]], page[13].cy);
+    const boxes = cutAtGutters(page);
+    expect(boxes).toHaveLength(51);
+    expect(ends(boxes)[26]).toEqual([180, 420]);
+    // Lines that begin at the edge of the column are two, even short ones.
+    page[13] = row([[180, 300], [307, 607]], page[13].cy);
+    expect(cutAtGutters(page)).toHaveLength(52);
+  });
+
   it('leaves the headline at the top of a page whole, too', () => {
     const page = [row([[180, 299], [308, 420]], 0, { height: 30 }), ...twoColumns(14)];
     const boxes = cutAtGutters(page);
@@ -156,10 +167,9 @@ describe('tall gutters', () => {
       const random = numbers(6);
       return Array.from({ length: 12 }, (_, i) => [[320, 600], [0, 280]].map(([x0, x1]) => row([[x1 - 170 - Math.floor(random() * (x1 - x0 - 170)), x1]], 40 + 30 * i, { inCell })));
     };
-    const inOrder = (named_) => text(named_);
-    expect(inOrder(named(cells(true).flat()))).toEqual(cells(true).map((_, i) => `${2 * i}+${2 * i + 1}`));
+    expect(text(named(cells(true).flat()))).toEqual(cells(true).map((_, i) => `${2 * i}+${2 * i + 1}`));
     // The same without: two columns, each line a paragraph of its own.
-    expect(inOrder(named(cells(false).flat()))).toEqual([0, 1].flatMap((c) => cells(false).map((_, i) => `${2 * i + c}`)));
+    expect(text(named(cells(false).flat()))).toEqual([0, 1].flatMap((c) => cells(false).map((_, i) => `${2 * i + c}`)));
   });
 
   it('are told from the white behind the numbers of a list, which stands in columns, too', () => {
@@ -172,6 +182,45 @@ describe('tall gutters', () => {
     expect(boxes).toHaveLength(24);
     expect(boxes.every((box) => box.ink.length === 2)).toBe(true);
     expect(text(named(boxes))).toEqual([1, 0].flatMap((c) => page.map((_, i) => `${2 * i + c}`)));
+  });
+
+  it('do so, too, where only a part of the column is a list', () => {
+    // In the left column the numbers of the upper lines stand by themselves. Below them is plain text, every other line of it short.
+    const random = numbers(12);
+    const page = Array.from({ length: 22 }, (_, i) => [
+      row([[320 + Math.floor(random() * 60), 620]], 40 + 30 * i),
+      ...(i < 10 ? [row([[Math.floor(random() * 60), 254]], 40 + 30 * i), row([[262, 278]], 40 + 30 * i)] : [row([[i % 2 ? 210 : Math.floor(random() * 60), 278]], 40 + 30 * i)]),
+    ]);
+    const boxes = page.flat().map((box) => ({ ...box, name: `${Math.round(box.cx + box.width / 2)}` }));
+    // The right column first; then the left one, the numbers before their lines.
+    expect(text(boxes)).toEqual([...Array(22).fill('626'), ...Array(10).fill('284+260'), ...Array(12).fill('284')]);
+  });
+
+  it('may stand between verses, which are short, but all about equally long', () => {
+    const verses = (lengths) => lengths.flatMap((pair, i) => pair.map((length, c) => ({ ...row([[300 - 200 * c - length, 300 - 200 * c]], 40 + 30 * i), name: `${'rl'[c]}${i + 1}` })));
+    const even = [[84, 80], [78, 88], [90, 82], [80, 76], [86, 92], [82, 84], [76, 80], [88, 78], [84, 86], [80, 90]];
+    expect(text(verses(even))).toEqual([...'rl'].flatMap((c) => even.map((_, i) => `${c}${i + 1}`)));
+    // The words of a list with their meanings are not.
+    const uneven = [[40, 120], [95, 70], [60, 135], [120, 45], [30, 90], [85, 125], [55, 60], [110, 100], [45, 130], [90, 40]];
+    expect(text(verses(uneven))).toEqual(uneven.map((_, i) => `r${i + 1}+l${i + 1}`));
+  });
+
+  it('are one, though a few lines are longer than the others, with a space beside it', () => {
+    // White at 290 to 300 and at 318 to 330 all the way down, but only the last six rows have a word in between.
+    const random = numbers(14);
+    const page = Array.from({ length: 30 }, (_, i) => row([...words(0, 290, random), ...(i < 24 ? [] : [[300, 318]]), ...words(330, 630, random)], 40 + 30 * i));
+    expect(tallGutters(layOut(page).ink).filter((gutter) => gutter.isText)).toHaveLength(1);
+    const boxes = cutAtGutters(page);
+    expect(boxes).toHaveLength(60);
+    expect(ends(boxes).filter(([from]) => from === 0).slice(-7).map(([, to]) => to)).toEqual([290, 318, 318, 318, 318, 318, 318]);
+  });
+
+  it('show that the last line of a short column is no headline, though nothing stands beside it', () => {
+    // Below the middle column the white is as wide as it is; its last line stands between two rows of the others.
+    const random = numbers(16);
+    const lines = (name, x0, count, last = 0) => Array.from({ length: count }, (_, i) => ({ ...row(words(x0, x0 + 300, random), 40 + 30 * i + (i === count - 1 ? last : 0)), name: `${name}${i + 1}` }));
+    const page = [...lines('a', 660, 16), ...lines('b', 330, 11, 15), ...lines('c', 0, 16)];
+    expect(text(page)).toEqual(page.map(({ name }) => name));
   });
 
   it('hold where the finder found every word by itself', () => {

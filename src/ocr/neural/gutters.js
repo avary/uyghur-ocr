@@ -72,9 +72,13 @@ const STICKS_OUT_SHARE = 0.25;
 /** Rows on each side of a gutter. */
 const MIN_ROWS = 2;
 
+/** On a photo one column may begin or end a little higher than the other (line heights). */
+const UNEVEN = 0.5;
+
 /**
- * Half of the lines of a column are at least this long, in line heights: on 444
- * practice pages nothing told columns from the cells of a table better.
+ * Half of the lines of a column are at least this long, in line heights. On more
+ * than 400 practice pages nothing else told columns better from the cells of a
+ * table without borders.
  */
 const MIN_COLUMN = 5.5;
 
@@ -82,17 +86,18 @@ const MIN_COLUMN = 5.5;
  * many of them differ from the usual length by no more than this share of it. */
 const MIN_VERSE = 3.5;
 const EVEN_LINES = 0.75;
-const EVEN = 0.2;
+const EVEN = 0.25;
 
 /** Between two gutters there is text in at least this share of the rows. */
 const SOME = 1 / 2;
 
-/** Otherwise the one that is no wider and has fewer than this share of the rows of the other is only a part of it. */
+/** Where there is in fewer than this, two strips are surely one gutter; in between, if
+ * one of them is no wider than the other and has fewer than this share of its rows. */
+const FEW = 1 / 4;
 const PART = 0.7;
 
 /** Something narrower than this (line heights) beside a gutter is no column but the
- * numbers of a list. The white behind them is no higher than the gutter, and no wider
- * than this share of it. */
+ * numbers of a list, if the white behind them is no wider than this share of the gutter. */
 const NUMBERS = 3;
 const BEHIND_NUMBERS = 0.85;
 
@@ -108,6 +113,14 @@ const FREE = 1.25;
 
 /** Where it was found word by word, the words are no further from each other than this many line heights. */
 const WORD_SPACE = 1;
+
+/** ... or it is set in the middle: it begins further inside than any paragraph does
+ * (line heights), compared with the nearest lines above and below. */
+const INDENT = 3;
+const NEAR_ROWS = 5;
+
+/** What is less than this many line heights higher or lower stands beside it. */
+const BESIDE = 0.8;
 
 const overlap = (a, b) => Math.min(a.to, b.to) - Math.max(a.from, b.from);
 const middleOf = (line) => (line.x0 + line.x1) / 2;
@@ -138,14 +151,12 @@ export function tallGutters(ink) {
 
   /** Which of these stand between lines of text, given all that is known? */
   const judged = (some, all) => {
-    const alone = some.filter((gutter) => !all.some((g) => g.rows * PART > gutter.rows && widthOf(g.strip) >= widthOf(gutter.strip)
-      && passes(g, { ...gutter, y: gutter.top, height: 0 }) && isOneWith(words, gutter, g.strip)))
-      .map((gutter) => ({ ...gutter, ...judge(words, gutter, all) }));
-    // Those of one table begin and end on the same rows. Where most of them stand between cells, the others do, too.
+    const alone = some.filter((gutter) => !all.some((g) => isPartOf(words, gutter, g))).map((gutter) => ({ ...gutter, ...judge(words, gutter, all) }));
+    // Those of one table begin and end on the same rows. Where half of them stand between cells, the others do, too.
     return alone.map(({ hasNumbers: _, ...gutter }) => {
       const together = alone.filter((g) => Math.abs(g.top - gutter.top) < usual && Math.abs(g.bottom - gutter.bottom) < usual
         && !(g.hasNumbers && isBehindNumbers(g, gutter)));
-      return { ...gutter, isText: gutter.isText && 2 * together.filter((g) => g.isText).length >= together.length };
+      return { ...gutter, isText: gutter.isText && 2 * together.filter((g) => g.isText).length > together.length };
     });
   };
 
@@ -207,17 +218,26 @@ function followWhite(words, start, space, least) {
 }
 
 const widthOf = ({ from, to }) => to - from;
+const lengthsOf = (rows) => rows.map((row) => Math.max(...row.map((line) => line.x1)) - Math.min(...row.map((line) => line.x0)));
 
-/**
- * Where there is text between them in a few rows only, two strips are one gutter: a line
- * is printed in the middle of it, or a few lines are longer than the others.
- * @param {LevelLine[]} lines
- */
-function isOneWith(lines, gutter, strip) {
+/** In how many of the rows of a gutter is there text between it and another strip? */
+function textBetween(lines, gutter, strip) {
   const [left, right] = gutter.strip.from < strip.from ? [gutter.strip, strip] : [strip, gutter.strip];
   const here = lines.filter((line) => passes(gutter, line));
   const between = here.filter((line) => middleOf(line) > (left.from + left.to) / 2 && middleOf(line) < (right.from + right.to) / 2);
-  return !between.length || rowsOf(between).length < SOME * rowsOf(here).length;
+  return between.length ? rowsOf(between).length / rowsOf(here).length : 0;
+}
+
+/**
+ * Is the first only a part of the second? Where there is text between them in a few rows
+ * only, two strips are one gutter: a line is printed in the middle of it, or a few lines
+ * are longer than the others and have a space just there.
+ */
+function isPartOf(lines, gutter, whole) {
+  if (whole === gutter || whole.top > gutter.bottom || whole.bottom < gutter.top || whole.rows < gutter.rows) return false;
+  const isNarrower = widthOf(gutter.strip) <= widthOf(whole.strip);
+  if (whole.rows === gutter.rows && !isNarrower) return false;
+  return textBetween(lines, gutter, whole.strip) < (isNarrower && gutter.rows < PART * whole.rows ? SOME : FEW);
 }
 
 /** Between the numbers of a list and its text there is less white than between two columns. */
@@ -237,19 +257,21 @@ function judge(lines, gutter, gutters) {
   const here = lines.filter((line) => passes(gutter, line));
   const sides = [1, -1].map((side) => {
     const isBeyond = (line, { from, to }) => (middleOf(line) - (from + to) / 2) * side > 0;
-    /** What stands beside a strip, up to the next one: its lines, and how long they are. */
-    const beside = (from, hasNumbers = false) => {
-      const beyond = here.filter((line) => isBeyond(line, from));
-      const next = gutters.filter((g) => (side > 0 ? g.strip.from >= from.to : g.strip.to <= from.from) && !isOneWith(here, g, from))
-        .sort((a, b) => (a.strip.from - b.strip.from) * side);
-      const column = rowsOf(beyond.filter((line) => !next.some((g) => passes(g, line) && isBeyond(line, g.strip))));
-      const lengths = column.map((row) => Math.max(...row.map((line) => line.x1)) - Math.min(...row.map((line) => line.x0)));
-      const isNarrow = median(lengths) < NUMBERS * high;
-      // The numbers of a list stand where its lines begin.
-      if (side < 0 && next.length && isNarrow && isBehindNumbers(next[0], gutter)) return beside(next[0].strip, true);
-      return { column: column.map(([line]) => line), lengths, hasNumbers: hasNumbers || isNarrow };
-    };
-    return beside(strip);
+    const next = gutters.filter((g) => (side > 0 ? g.strip.from >= strip.to : g.strip.to <= strip.from) && textBetween(here, g, strip) >= SOME)
+      .sort((a, b) => (a.strip.from - b.strip.from) * side);
+    let beyond = here.filter((line) => isBeyond(line, strip));
+    let hasNumbers = false;
+    // The numbers of a list stand where its lines begin. They are no part of the text behind them.
+    while (side < 0 && next.length && isBehindNumbers(next[0], gutter)) {
+      const isNumber = (line) => passes(next[0], line) && !isBeyond(line, next[0].strip);
+      if (median(lengthsOf(rowsOf(beyond.filter(isNumber)))) >= NUMBERS * high) break;
+      beyond = beyond.filter((line) => !isNumber(line));
+      hasNumbers = true;
+      next.shift();
+    }
+    const column = rowsOf(beyond.filter((line) => !next.some((g) => passes(g, line) && isBeyond(line, g.strip))));
+    const lengths = lengthsOf(column);
+    return { column: column.map(([line]) => line), lengths, hasNumbers: hasNumbers || median(lengths) < NUMBERS * high };
   });
   const usual = median(sides.flatMap(({ lengths }) => lengths));
   const isEven = sides.every(({ lengths }) => lengths.filter((length) => Math.abs(length - usual) < EVEN * usual).length >= EVEN_LINES * lengths.length);
@@ -270,7 +292,7 @@ export function cutAtGutters(boxes) {
   const gutters = tallGutters(ink).filter((gutter) => gutter.isText);
   if (!gutters.length) return boxes;
   // A space between two words of a headline may stand over a gutter by chance.
-  const headlines = new Set(freeRows(lines).flatMap(({ from, to }) => lines.slice(from, to).map((line) => line.index)));
+  const headlines = new Set(headlineRows(lines, gutters).flatMap(({ from, to }) => lines.slice(from, to).map((line) => line.index)));
   const inkOf = boxes.map(() => []);
   for (const piece of ink) inkOf[piece.index].push(piece);
 
@@ -378,8 +400,10 @@ function followGutter(lines, start, from, to, tall) {
     return { top: Math.min(...rows.map((l) => l.y - l.height / 2)), bottom: Math.max(...rows.map((l) => l.y + l.height / 2)) };
   });
   const high = Math.max(reach[0].top, reach[1].top);
-  while (top < bottom && lines[top].y < high) top += 1;
-  while (bottom > top && lines[bottom].y > Math.max(reach[0].bottom, reach[1].bottom)) bottom -= 1;
+  const low = Math.max(reach[0].bottom, reach[1].bottom);
+  const aside = UNEVEN * lines[start].height;
+  while (top < bottom && lines[top].y < high - aside) top += 1;
+  while (bottom > top && lines[bottom].y > low + aside) bottom -= 1;
 
   const beside = lines.slice(top, bottom + 1);
   const first = beside.filter(isFirst);
@@ -410,6 +434,16 @@ function typicalLength(lines) {
   return lengths.find((length) => { sum += length; return sum >= half; });
 }
 
+/**
+ * Does a line that ends a gutter lie across it? Where the column between two others is
+ * empty, the white is as wide as it is, and its last line only ends there.
+ * @param {TallGutter[]} tall
+ */
+export function liesAcross({ x0, x1 }, { strip }, tall) {
+  const inside = tall.filter((g) => g.isText && overlap(g.strip, strip) > 0);
+  return !inside.length || inside.some((g) => overlap(g.strip, { from: x0, to: x1 }) > 0);
+}
+
 /** Is there nothing beside this line, from edge to edge? */
 export function standsAlone(lines, at) {
   const { y, height } = lines[at];
@@ -417,26 +451,43 @@ export function standsAlone(lines, at) {
 }
 
 /**
- * Rows that stand alone, with more white above and below than the others have.
+ * Headlines over several columns: rows with nothing beside them that have more white
+ * above and below than the others, or are set in the middle, over a gutter. (A space
+ * between two of their words may stand over it.)
  * @param {LevelLine[]} lines
+ * @param {TallGutter[]} tall
  * @returns {Array<{from: number, to: number}>}  which of the lines, `to` not included: one, or several words next to each other
  */
-export function freeRows(lines) {
+export function headlineRows(lines, tall) {
   const steps = lines.flatMap((line, i) => {
     const next = lines.slice(i + 1).find((other) => other.y - line.y > SAME_ROW * line.height
       && Math.min(other.x1, line.x1) > Math.max(other.x0, line.x0));
     return next ? [next.y - line.y] : [];
   });
   const least = FREE * median(steps);
+  const isFree = ({ from, to }) => (!from || lines[from].y - lines[from - 1].y > least) && (to === lines.length || lines[to].y - lines[to - 1].y > least);
+
+  /** Does it begin further inside than the lines above and below, and end on the other side of a gutter? */
+  const isInTheMiddle = ({ from, to, row }) => {
+    const { y, height } = row.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a));
+    const x0 = Math.min(...row.map((word) => word.x0));
+    const x1 = Math.max(...row.map((word) => word.x1));
+    const columns = tall.filter((g) => g.isText && passes(g, { y, height }));
+    if (!columns.some(({ strip }) => x0 < strip.from - height && x1 > strip.to + height)) return false;
+    if (lines.some((line, i) => (i < from || i >= to) && Math.abs(line.y - y) < BESIDE * height)) return false;
+    // Two columns that were taken for one line begin at the next gutter.
+    if (columns.some(({ strip }) => strip.from > x1 - height && strip.from - x1 <= INDENT * height)) return false;
+    const covers = (line) => line.x0 < x1 - height && line.x1 > x1 && Math.abs(line.y - y) < NEAR_ROWS * height;
+    return [lines.slice(0, from).reverse().find(covers), lines.slice(to).find(covers)].every((line) => line && line.x1 - x1 > INDENT * height);
+  };
+
   let to = 0;
   return rowsOf(lines).map((row) => {
     const from = to;
     to += row.length;
     return { from, to, row };
-  }).filter(({ from, to: end, row }) => {
-    if (from && lines[from].y - lines[from - 1].y <= least) return false;
-    if (end < lines.length && lines[end].y - lines[end - 1].y <= least) return false;
+  }).filter(({ row }) => {
     const words = [...row].sort((a, b) => a.x0 - b.x0);
     return words.every((word, i) => !i || word.x0 - words[i - 1].x1 < WORD_SPACE * word.height);
-  });
+  }).filter((row) => isFree(row) || isInTheMiddle(row));
 }

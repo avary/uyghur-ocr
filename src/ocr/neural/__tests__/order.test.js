@@ -73,6 +73,12 @@ describe('readingOrder', () => {
     expect(read([...article(1, 50), ...words, ...article(2, 300)])).toEqual([...names(1), 'B1+B2+B3', ...names(2)]);
   });
 
+  it('begins with the first line of each column, though one of them begins a little higher', () => {
+    const page = (higher) => [...column('a', 420, 800, 60, 8), ...column('b', 0, 380, 60 - higher, 8)];
+    const names = (n) => Array.from({ length: 8 }, (_, i) => `${n}${i + 1}`);
+    for (const higher of [-16, 0, 16]) expect(read(page(higher))).toEqual([...names('a'), ...names('b')]);
+  });
+
   it('reads a table row by row, also where the cells are as long as lines, if they have a printed border', () => {
     const lengths = [[210, 150, 120], [130, 215, 180], [190, 125, 215], [120, 180, 150], [215, 140, 200], [160, 200, 130]];
     const cells = (inCell) => lengths.flatMap((row, n) => row.map((length, k) => [
