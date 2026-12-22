@@ -24,13 +24,19 @@ const LOOSE_ENDS = 0.3;
 /** A gutter is at least this wide, in line heights. */
 const MIN_GUTTER = 0.6;
 
+/**
+ * ... and wider where few rows stand beside it (rows: line heights). In lines set
+ * to the full width of a column, two wide spaces are easily one above the other.
+ */
+const SHORT_GUTTER = { 2: 2.5, 3: 2, 4: 1.2 };
+
 /** A line may stick out over a gutter by this many line heights, and by this
  * share of its length: its box was drawn badly. One that goes further crosses it. */
 const STICKS_OUT = 0.8;
 const STICKS_OUT_SHARE = 0.25;
 
-/** Lines on each side of a gutter. */
-const MIN_SIDE = 2;
+/** Rows on each side of a gutter. */
+const MIN_ROWS = 2;
 
 /** Most of the text of a column is in lines at least this long, in line heights. */
 const MIN_COLUMN = 5.5;
@@ -155,30 +161,33 @@ function neighbour(lines, line) {
 export function readingOrder(boxes, { direction = 'rtl', across = false } = {}) {
   // On a level page, with "read first" always on the right.
   const lines = setUpright(level(boxes, direction === 'rtl' ? 1 : -1).sort((a, b) => a.y - b.y));
-  const { parts, columns } = across ? { parts: [lines], columns: 1 } : split(lines);
+  const { parts, columns } = across ? { parts: [lines], columns: 1 } : split(lines, findGutters(lines));
   return { rows: parts.flatMap(toRows), columns };
 }
 
 /**
  * Cut a stretch of the page into parts, each a single column.
+ * @param {object[]} lines
+ * @param {object[]} sure  gutters of the whole page
  * @returns {{parts: object[][], columns: number, opens: boolean, closes: boolean}}
  *   parts in reading order; whether nothing stands beside the first, the last
  */
-function split(lines) {
+function split(lines, sure) {
   if (!lines.length) return { parts: [], columns: 0, opens: false, closes: false };
-  const gutters = findGutters(lines);
+  const splitOn = (part) => split(part, sure);
+  const gutters = findGutters(lines, sure);
   if (!gutters.length) return { parts: [lines], columns: 1, opens: true, closes: true };
 
   const headlines = [...new Set(gutters.flatMap((gutter) => gutter.crossed))].filter((at) => standsAlone(lines, at)).sort((a, b) => a - b);
   if (headlines.length) {
     const ends = [...headlines, lines.length];
-    return stack(ends.flatMap((at, i) => [lines.slice(i ? ends[i - 1] + 1 : 0, at), lines.slice(at, at + 1)]).map(split));
+    return stack(ends.flatMap((at, i) => [lines.slice(i ? ends[i - 1] + 1 : 0, at), lines.slice(at, at + 1)]).map(splitOn));
   }
 
   const { above, first, second, below } = gutters.reduce((a, b) => (b.size > a.size ? b : a));
-  const [one, two] = [split(first), split(second)];
+  const [one, two] = [splitOn(first), splitOn(second)];
   const beside = { parts: [...one.parts, ...two.parts], columns: one.columns + two.columns, opens: false, closes: false };
-  return stack([split(above), beside, split(below)]);
+  return stack([splitOn(above), beside, splitOn(below)]);
 }
 
 /** Stretches one under the other. Where a single column goes on, it stays one part. */
@@ -201,21 +210,36 @@ function standsAlone(lines, at) {
   return lines.every((line, i) => i === at || Math.abs(line.y - y) > (line.height + height) / 4);
 }
 
-/** Every gutter there is, seen from each of its lines. */
-function findGutters(lines) {
-  if (lines.length < 2 * MIN_SIDE) return [];
+/**
+ * Every gutter there is, seen from each of its lines. A short one, as between two
+ * headlines, needs less room where a sure one of the page runs in the same place.
+ */
+function findGutters(lines, sure = []) {
+  if (lines.length < 2 * MIN_ROWS) return [];
   return lines.flatMap((line, i) => {
     const other = neighbour(lines, line);
     return (other && followGutter(lines, i, other.x1, line.x0)) ?? [];
-  });
+  }).filter(({ rows, width, strip }) => width >= (SHORT_GUTTER[rows] ?? 0)
+    || sure.some((gutter) => gutter.strip.from < strip.to && gutter.strip.to > strip.from));
+}
+
+/** On how many rows do these lines stand? */
+function countRows(lines) {
+  let last = -Infinity;
+  return lines.filter(({ y, height }) => {
+    const isNew = y - last > SAME_ROW * height;
+    if (isNew) last = y;
+    return isNew;
+  }).length;
 }
 
 /**
  * Follow a white strip up and down from line `start`, narrowing it to what the
  * lines leave free, until a line crosses it.
  *
- * @returns {{size: number, crossed: number[], above: object[], first: object[], second: object[], below: object[]}|null}
- *   the four parts it makes, and which lines ended it
+ * @returns {{rows: number, width: number, strip: {from: number, to: number}, size: number, crossed: number[],
+ *   above: object[], first: object[], second: object[], below: object[]}|null}
+ *   the four parts it makes, and which lines ended it; `width` is in line heights
  */
 function followGutter(lines, start, from, to) {
   const strip = { from, to };
@@ -258,10 +282,15 @@ function followGutter(lines, start, from, to) {
   const beside = lines.slice(top, bottom + 1);
   const first = beside.filter(isFirst);
   const second = beside.filter((l) => !isFirst(l));
-  if (Math.min(first.length, second.length) < MIN_SIDE) return null;
+  const rows = Math.min(countRows(first), countRows(second));
+  if (rows < MIN_ROWS) return null;
   if (typicalLength(first) < MIN_COLUMN || typicalLength(second) < MIN_COLUMN) return null;
+  const wide = (strip.to - strip.from) / lines[start].height;
   return {
-    size: Math.min(first.length, second.length) + (strip.to - strip.from) / (1e4 * lines[start].height),
+    rows,
+    width: wide,
+    strip,
+    size: rows + wide / 1e4,
     crossed,
     above: lines.slice(0, top),
     first,

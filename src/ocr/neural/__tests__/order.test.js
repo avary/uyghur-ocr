@@ -134,6 +134,27 @@ describe('readingOrder', () => {
     expect(read(couplets, { across: true })).toEqual(['r1+l1', 'r2+l2', 'r3+l3', 'r4+l4', 'r5+l5']);
   });
 
+  it('takes wide spaces above each other for spaces, not for a gutter', () => {
+    // Lines set to the full width: here three of them have a wide space at the same place.
+    const page = column('a', 100, 700, 50, 9).flatMap(([name, b], i) => (i < 3 || i > 5 ? [[name, b]] : [
+      [`${name}r`, line(414 + i, 700, b.cy)],
+      [`${name}l`, line(100, 392 + i, b.cy)],
+    ]));
+    expect(read(page)).toEqual(['a1', 'a2', 'a3', 'a4r+a4l', 'a5r+a5l', 'a6r+a6l', 'a7', 'a8', 'a9']);
+    expect(readingOrder(page.map((n) => n[1])).columns).toBe(1);
+  });
+
+  it('knows short headlines side by side by the gutter below them', () => {
+    const page = [
+      ['date', line(200, 600, 20)],
+      ...column('R', 440, 780, 60, 2, 40), ...column('L', 30, 370, 60, 2, 40),
+      ['photo', line(150, 650, 150)],
+      ...column('r', 415, 800, 190, 8), ...column('l', 10, 392, 190, 8),
+    ];
+    const names = (c, n) => Array.from({ length: n }, (_, i) => `${c}${i + 1}`);
+    expect(read(page)).toEqual(['date', ...names('R', 2), ...names('L', 2), 'photo', ...names('r', 8), ...names('l', 8)]);
+  });
+
   it('puts a line the finder cut in two back together', () => {
     const page = [...column('a', 100, 700, 50, 3), ['right', line(400, 700, 200)], ['left', line(100, 392, 201)]];
     expect(read(page)).toEqual(['a1', 'a2', 'a3', 'right+left']);
