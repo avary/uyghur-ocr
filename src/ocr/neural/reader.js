@@ -13,12 +13,13 @@
 
 import { likeliestLetters } from './beam';
 import { findBoxes, isInside, joinPieces, outerBox, partOf } from './boxes';
-import { closerLook, columnGaps, FINDER_SIZE, inkOf, lineInput, pageInput, uprightLines } from './crop';
+import { closerLook, columnGaps, FINDER_SIZE, inkOf, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
 import { cutAtGutters } from './gutters';
 import { habitsOf, scoresOf, traceOf } from './habits';
 import { median } from './level';
 import { readingOrder } from './order';
+import { sidesOf } from './sides';
 
 /** White space to take along when a line is cut out, in line heights. */
 const MARGIN_ENDS = 0.3;
@@ -279,8 +280,10 @@ const weight = (words) => confidenceOf(words) ** 2 * words.reduce((sum, word) =>
  * lines between them, or where the gaps are.
  */
 export function toLines(image, boxes) {
-  const lines = joinPieces(boxes, (box) => inkOf(image, box)).flatMap((box) => cutAtSides(image, box));
-  return cutAtGutters(lines).flatMap((box) => {
+  const lines = joinPieces(boxes, (box) => inkOf(image, box));
+  const sides = sidesOf(image, lines, MARGIN_ENDS);
+  const cells = lines.flatMap((box) => cutAtSides(image, box, sides.filter((side) => side.box === box).sort((a, b) => a.from - b.from)));
+  return cutAtGutters(cells).flatMap((box) => {
     if (box.width < MIN_JOINED * box.height) return [box];
     const gaps = columnGaps(image, box, MIN_WHITE);
     return [0, ...gaps.map((gap) => gap.to)].map((from, i) => partOf(box, from, gaps[i]?.from ?? box.width));
@@ -288,12 +291,10 @@ export function toLines(image, boxes) {
 }
 
 /**
- * The parts of a box between the upright lines printed there. The reader would take
- * such a line for a bracket or an ا, so the margin ends before it, too.
+ * The parts of a box between the sides of cells. The reader would take a side for a
+ * bracket or an ا, so the margin ends before it, too.
  */
-function cutAtSides(image, box) {
-  const margin = MARGIN_ENDS * box.height;
-  const sides = uprightLines(image, box, -margin, box.width + margin);
+function cutAtSides(image, box, sides) {
   if (!sides.length) return [box];
   const parts = [...sides, null].flatMap((side, i) => {
     const from = sides[i - 1]?.to ?? -Infinity;

@@ -51,19 +51,39 @@ const STYLE = `
   span{unicode-bidi:isolate}`;
 
 /** Figures and Latin letters, with the signs between them. */
-const TOGETHER = /[+(]*[A-Za-z0-9](?:[A-Za-z0-9 .,:/\\_@#%°²³()+×÷*=~<>–—-]*[A-Za-z0-9%°²³)])?/g;
+const FIGURES = 'A-Za-z\u00c0-\u024f0-9';
+const TOGETHER = new RegExp(`[+(]*[${FIGURES}](?:[${FIGURES} .,:/\\\\_@#%°²³()+×÷*=~<>–—-]*[${FIGURES}%°²³)])?`, 'g');
 const escaped = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+
+/**
+ * Figures from left to right. A bracket whose partner stands behind a Uyghur word belongs
+ * to that word, and in "(13%): 754.00" one number only follows the other.
+ */
+function asTyped(figures) {
+  const open = [];
+  const lone = /[A-Za-z]/.test(figures) ? [] : [...figures.matchAll(/[,:] /g)].map(({ index }) => index);
+  for (let i = 0; i < figures.length; i++) {
+    if (figures[i] === '(') open.push(i);
+    else if (figures[i] === ')' && open.pop() === undefined) lone.push(i);
+  }
+  const cuts = [-1, ...[...lone, ...open].sort((a, b) => a - b), figures.length];
+  return cuts.slice(1).map((end, i) => figures.slice(cuts[i] + 1, end)
+    .replace(/\S(?:.*\S)?/, (run) => `<span dir="ltr">${escaped(run)}</span>`) + (figures[end] ?? '')).join('');
+}
 
 /** Text as HTML. `straight`: with the figures the way they are typed. */
 function html(text, straight) {
   if (!straight) return escaped(text);
+  // The number of an item, "2. 72 km/h", is none of the figures behind it.
+  const [item] = /^\d+\. /.exec(text) ?? [''];
+  const rest = text.slice(item.length);
   let at = 0;
-  let written = '';
-  for (const { 0: figures, index } of text.matchAll(TOGETHER)) {
-    written += `${escaped(text.slice(at, index))}<span dir="ltr">${escaped(figures)}</span>`;
+  let written = escaped(item);
+  for (const { 0: figures, index } of rest.matchAll(TOGETHER)) {
+    written += escaped(rest.slice(at, index)) + asTyped(figures);
     at = index + figures.length;
   }
-  return written + escaped(text.slice(at));
+  return written + escaped(rest.slice(at));
 }
 
 /** "# title", "## heading", "- item", "| cell | cell |", and paragraphs. */
