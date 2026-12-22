@@ -203,8 +203,8 @@ export const openProject = {
       id: 'accuracy',
       title: { ug: 'توغرىلىقى ئۆلچەنگەن', en: 'Measured, not promised' },
       text: {
-        ug: 'كومپيۇتېردا ياسالغان ئوخشاش سىناق بەتلىرىدە بىزنىڭ قورال ھەر 100 سۆزدىن 1 نى خاتا ئوقۇدى، باشقا ھەقسىز قوراللار 11 دىن 47 گىچە. ھەقىقىي كىتابلار تېخىمۇ تەس، ئۇلارنى تېخى ئۆلچىمىدۇق.',
-        en: 'On the same computer-made test pages our reader got 1 word in 100 wrong, other free tools 11 to 47. Real books are harder, and we have not measured them yet.',
+        ug: 'كومپيۇتېردا ياسالغان ئوخشاش سىناق بەتلىرىدە بىزنىڭ قورال ھەر 100 سۆزدىن 3 نى خاتا ئوقۇدى، باشقا ھەقسىز قوراللار 20 دىن 40 قىچە. ھەقىقىي كىتابلار تېخىمۇ تەس، ئۇلارنى تېخى ئۆلچىمىدۇق.',
+        en: 'On the same computer-made test pages our reader got 3 words in 100 wrong, other free tools 20 to 40. Real books are harder, and we have not measured them yet.',
       },
       link: { ug: 'قوراللارنى سېلىشتۇرۇش', en: 'See the comparison' },
       href: `${REPO}/blob/main/docs/ocr-comparison.md`,

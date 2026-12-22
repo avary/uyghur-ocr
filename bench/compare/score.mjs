@@ -4,8 +4,8 @@
  *
  *   npx vite-node bench/compare/score.mjs -- WORK "Name=FOLDER" ["Name=FOLDER" ...]
  *
- * WORK has the pictures' texts in WORK/pages, WORK/large, WORK/crops and
- * WORK/signs (<picture>.txt); a tool's FOLDER has what it read, under the same
+ * WORK has the pictures' texts in WORK/pages, WORK/large, WORK/crops, WORK/book
+ * and WORK/signs (<picture>.txt); a tool's FOLDER has what it read, under the same
  * names. Prints a Markdown table: words wrong, letters wrong in brackets, both
  * in percent of the words and letters there are. Over 100% means that more was
  * made up than there is. A picture a tool gave no file for is left out for that
@@ -34,6 +34,7 @@ const KINDS = [
   ['Full book page, letter', (n) => /^clean-(dense|letter)-/.test(n)],
   ['Newspaper sheet, five columns', (n) => /^clean-(sheet|half)-/.test(n)],
   ['The same sheets, order of words not counted', (n) => /^clean-(sheet|half)-/.test(n), 'lost'],
+  ['Photos of an open book', (_, folder) => folder === 'book'],
   ['Real photos: a word on a sign', (_, folder) => folder === 'signs'],
 ];
 
@@ -56,7 +57,7 @@ function notIn(a, b) {
 }
 
 function main([work, ...tools]) {
-  const pictures = ['pages', 'large', 'crops', 'signs'].filter((folder) => existsSync(join(work, folder)))
+  const pictures = ['pages', 'large', 'crops', 'book', 'signs'].filter((folder) => existsSync(join(work, folder)))
     .flatMap((folder) => readdirSync(join(work, folder)).filter((f) => f.endsWith('.txt'))
       .map((f) => ({ folder, name: f.slice(0, -4), text: readFileSync(join(work, folder, f), 'utf8') })));
   const columns = tools.map((tool) => {

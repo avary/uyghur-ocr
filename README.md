@@ -10,8 +10,9 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 - **Images and PDFs.** Drop in photos, scans (TIFF as well) or multi-page PDFs, or share them to the installed app from other apps on your phone.
 - **A reader made for printed Uyghur.** It finds the lines of a page, reads each one with a small network that was taught Uyghur, and weighs what it sees against Uyghur spelling and a 60,000-word list. [Compared with the other free Uyghur OCR tools](docs/ocr-comparison.md) it makes the fewest mistakes, most of all on scans and phone photos.
+  - Looks at every page twice: the words it got right the first time show how this typeface sets its spaces, and which letters look alike in it.
   - Follows newspaper columns, headlines and leaning lines, and turns pages that lie on their side.
-  - Detects headings, paragraphs and tables.
+  - Detects headings and paragraphs, and gives tables back as tables in Word and Markdown.
   - Runs on your device: about 10 MB to download the first time, then it works offline.
 - **A second reader** for everything else: [Tesseract](https://github.com/tesseract-ocr/tesseract), for the other languages, for hand-chosen clean-ups and layouts, and wherever the first cannot run.
 - **Uyghur correction engine.** Flags likely OCR errors and suggests fixes using:
@@ -45,14 +46,16 @@ Words read wrongly, on the same pictures for every tool ([all results, and how t
 
 | | This project | [Pütük OCR](https://ocr.kenjisoft.com) | [UKIJ OCR](https://ukij.org/tools/ocr/public/) | Tesseract's own Uyghur model |
 |---|---|---|---|---|
-| Clean page | **0.5%** | 6.4% | 10.1% | 12.9% |
-| Office scan | **0.9%** | 13.7% | 42.8% | 49.8% |
-| Phone photo | **1.0%** | 13.9% | 50.4% | 55.5% |
-| Old, worn print | **1.5%** | 9.8% | 65.0% | 71.3% |
-| Newspaper sheet, five columns | **0.5%** | 88.5% | 77.7% | 77.5% |
-| Photo of a word on a sign | **28%** | over 100% | over 100% | over 100% |
+| Clean page | **1.4%** | 4.2% | 14.1% | 19.5% |
+| Office scan | **2.9%** | 25.0% | 30.3% | 38.1% |
+| Phone photo | **2.4%** | 27.1% | 50.0% | 56.4% |
+| Old, worn print | **3.4%** | 21.7% | 40.1% | 45.4% |
+| Photo of an open book | **0.3%** | 24.9% | 27.5% | 32.3% |
+| Newspaper sheet, five columns | **0.4%** | 91.5% | 77.1% | 75.5% |
+| Decorative typefaces, for titles and covers | **17.3%** | 47.5% | 84.8% | 77.1% |
+| Photo of a word on a sign | **10%** | over 100% | over 100% | 100% |
 
-Measured on 22 December 2026. A word with one wrong letter is a wrong word; over 100% means that a tool wrote more words than there are. On the newspaper the tools with Tesseract read most of the words, but across the columns.
+Measured on 22 December 2026, on pictures no tool had read before. Our reader has learned from some of them since, and gets fewer words wrong on those now. A word with one wrong letter is a wrong word; over 100% means that a tool wrote more words than there are. On the newspaper the tools with Tesseract read most of the words, but across the columns.
 
 The fonts are ones our reader never learned from, and so are the sentences. But except for the signs these pages were made and damaged on a computer: treat the numbers as a comparison, not as a promise for your book. Real scanned pages are still to be measured, and [you can help with one](CONTRIBUTING.md).
 
@@ -108,7 +111,7 @@ Configuration is optional and described in [.env.example](.env.example):
 | `src/pages/` | The two pages: the landing page (`/`) and the OCR tool (`/ocr`, loaded on demand so the landing page stays light) |
 | `src/content/landing.js` | All landing-page text (Uyghur and English) and each page's search title and description |
 | `src/preprocess/` | Page cleaning, run off the main thread: finding and straightening the page, removing shadows, contrast, size |
-| `src/ocr/neural/` | The line reader: finding and cutting out lines, reading them, search with spelling, reading order |
+| `src/ocr/neural/` | The line reader: finding and cutting out lines, reading them, search with spelling, what a page shows about its typeface, reading order, tables |
 | `src/ocr/` | The way back to Tesseract, layout and structure detection, skipped-line recovery |
 | `src/correction/` | The app's spell-checking setup: the engine (tokeniser, lexicon, morphology, OCR-confusion model, suggestion ranking) is the published [`@uyghurcommunity/spell`](https://github.com/UyghurCommunity/uyghur-spell) package, plus the personal dictionary and the opt-in correction recorder |
 | `src/reading/` | Format for reading: the reading copy built from the OCR text and line boxes |

@@ -14,12 +14,14 @@ curl -LO https://raw.githubusercontent.com/UniversalDependencies/UD_Uyghur-UDT/r
 node bench/compare/make-pages.mjs /path/to/fonts bench/compare/work ug_udt-ud-test.conllu
 pip install augraphy opencv-python-headless
 python3 bench/compare/damage.py                             # scans, photos, old print
+python3 bench/compare/camera.py                             # photos of an open book
 node bench/compare/signs.mjs /path/to/dataset               # real photos of signs
 ```
 
-That is the first set. There are two more, with other texts, typefaces and
-newspaper sheets. We learned from our mistakes on the first two; nobody had looked
-at the third before every tool had read it. Each goes into a folder of its own:
+That is the first set. There are three more, with other texts and typefaces. We
+learned from our mistakes on the first two before the others were made. Nobody had
+looked at the third before every tool had read it, nor at the fourth; from the third
+we learned afterwards. Each goes into a folder of its own:
 
 ```sh
 node bench/compare/make-pages.mjs /path/to/fonts bench/compare/work3 ug_udt-ud-test.conllu --set=3
@@ -27,7 +29,7 @@ python3 bench/compare/damage.py bench/compare/work3
 ```
 
 - **Fonts** are not in this repository, because their terms differ. The Uyghur
-  ones (ALKATIP, UKIJ, Alp, Tuz, Layli) are in
+  ones (ALKATIP, UKIJ, Alp, Tuz, Layli, and the eight of the fourth set) are in
   [UyCode/uyfonts](https://github.com/UyCode/uyfonts); Amiri, Harmattan and
   Scheherazade New are on [Google Fonts](https://github.com/google/fonts/tree/main/ofl).
   FreeSerif is part of GNU FreeFont, and [DejaVu Sans](https://dejavu-fonts.github.io/)
@@ -38,7 +40,8 @@ python3 bench/compare/damage.py bench/compare/work3
   [Uyghur Dependency Treebank](https://github.com/UniversalDependencies/UD_Uyghur-UDT)
   (CC BY-SA 4.0).
 - **Dataset**: [Uyghur_OCR_SUST_RUST](https://huggingface.co/datasets/anke01/Uyghur_OCR_SUST_RUST)
-  (MIT), unpacked.
+  (MIT), unpacked. 17 of its 100 photos used here have the word of another photo;
+  `signs.mjs` has the right ones.
 - `CHROMIUM_PATH=/path/to/chromium` is needed when Playwright's own browser is
   not installed.
 

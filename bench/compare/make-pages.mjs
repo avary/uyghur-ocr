@@ -15,12 +15,14 @@
  * Wikipedia, and so are the lessons of our reader, though from other articles.
  * These pages show whether it can only read that.
  *
- * There are three sets, each with typefaces and sentences of its own. While our
+ * There are four sets, each with typefaces and sentences of its own. While our
  * reader was being built, its mistakes on the first set were looked at and rules
  * were mended because of them. The second was made to see whether it does as well
  * on pages nobody looked at. It did, but for one newspaper sheet; the rules for
- * columns were mended because of that one. The third was made after that, and
- * read once.
+ * columns were mended because of that one. The third was made after that. Its
+ * mistakes showed that the reader could learn from a page how its typeface sets
+ * words. The fourth was made last, and read once: typefaces for covers and
+ * headlines, which are the hardest.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -74,6 +76,12 @@ const SETS = {
       half: ['DejaVuSans', 'ALKATIP_Elipbe_Tom'],
     },
     cutOuts: ['ALKATIP_Basma_Bold', 'FreeSerif', 'Alp', 'Tuz', 'DejaVuSans', 'ALKATIP_Talik', 'Layli', null],
+  },
+  4: {
+    sentences: 'ugwiki-heldout-4.txt',
+    stories: 67,
+    pages: ['Muhabbat', 'Yalkun', 'Karton', 'Uzunqak', 'Romantik', 'Yulgun', 'Kismat', 'Palwan'],
+    large: {},
   },
 };
 const set = SETS[number];
@@ -279,7 +287,7 @@ if (storyFile) {
 
 const more = sentences(777);
 for (const [layout, { css, make }] of Object.entries(LARGE)) {
-  for (const font of set.large[layout]) {
+  for (const font of set.large[layout] ?? []) {
     const parts = make(more);
     const body = parts.map((part) => (Array.isArray(part) ? `<div class="cols">${html(part, font)}</div>` : html([part], font))).join('');
     await draw(browser, {
