@@ -6,6 +6,7 @@
  * can come about (prefix beam search for CTC), and lets a spelling model have
  * a say whenever a letter is added and whenever a word is complete.
  */
+import { isLatin } from './runs';
 import { isLetter } from './spelling';
 
 /** Readings kept side by side. */
@@ -44,7 +45,7 @@ const TOGETHER = { figure: 2, latin: 4 };
 const kindOf = (character) => {
   if (isLetter(character)) return 'letter';
   if (/[0-9]/.test(character)) return 'figure';
-  return /[A-Za-z]/.test(character) ? 'latin' : 'other';
+  return isLatin(character) ? 'latin' : 'other';
 };
 
 /**
