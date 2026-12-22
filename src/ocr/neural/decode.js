@@ -16,6 +16,8 @@
  * @property {number} to          last step
  */
 
+import { isRising, isStraight, LATIN_END, ONLY_A_MEASURE, RUNS } from './runs';
+
 /**
  * The letters along the line, left to right (greedy CTC decoding): the best
  * class at each step, repeats joined, "nothing new" dropped.
@@ -50,39 +52,30 @@ export function lettersSeen(scores, steps, classes) {
   return letters;
 }
 
-/** A number with its separators. */
-const NUMBER = '[0-9]+(?:[.,:/،][0-9]+)*';
-
-/** What may stand between two Latin words. A mark behind a space ends it: it
- * belongs to the word on its right, so there the line runs from right to left. */
-const BETWEEN = `(?:(?! [.,:;!?،])[A-Za-z0-9 .,:;!?،/_@&'"+=#%*°№€$-])*`;
-const MORE = `(?:${BETWEEN}[A-Za-z0-9])?`;
-
-/** Latin words, with the figures in front ("5G") and the brackets behind that go with them. */
-const LATIN = `(?:${NUMBER})?[A-Za-z]${MORE}(?: ?[)\\]][A-Za-z0-9]${MORE}[(\\[]${MORE})*`;
-
-/** These run from left to right inside a Uyghur line. */
-const LEFT_TO_RIGHT = new RegExp(`${LATIN}|${NUMBER}`, 'g');
-
 /** At the start of a line (its right end) a range or a percentage does as well:
  * no letter comes before it to turn it round. */
 const LEADING_NUMBER = /[0-9]+(?:[-.,:/،+][0-9]+)*%?$/;
-const LATIN_END = new RegExp(`[A-Za-z]${BETWEEN}$`);
 
 /** Unless the line goes on from the one above: then a letter there has turned it.
- * "2003-1935" is such a line; years, pages and grades are given in rising order. */
+ * "2003-1935" is such a line; years, pages and grades are given in rising order.
+ * So is "2555513-0991", where the area code has to come first, and "22-12-2026". */
 const isTurned = (lead) => {
+  if (/^(?:[0-9]{6,8}-0[0-9]{2,3}|[0-9]{1,2}-[0-9]{1,2}-(?:19|20)[0-9]{2})$/.test(lead)) return true;
   const [, first, second] = /^([0-9]+)-([0-9]+)$/.exec(lead) ?? [];
   return first?.length === second?.length && first > second;
 };
 
 /** A line without a Uyghur letter, unless it begins with the mark that ends the line above. */
-const ALL_LATIN = /^(?![.,:;!?،؛؟])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]*$/;
+const ALL_LATIN = /^(?![.,:;!?،؛؟/])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]*$/;
 
 /** The reader calls "(" the bracket that opens a Uyghur aside, which is drawn
  * like ")". Among Latin words it is the other one. */
-const TURNED = { '(': ')', ')': '(', '[': ']', ']': '[', '«': '»', '»': '«' };
+const TURNED = { '(': ')', ')': '(', '[': ']', ']': '[', '«': '»', '»': '«', '‹': '›', '›': '‹', '<': '>', '>': '<' };
 const asLatin = (item) => (TURNED[item.text] ? { ...item, text: TURNED[item.text] } : item);
+
+/** What Unicode would turn round if this mark did not stand before it. Nobody sees it. */
+const LEFT_TO_RIGHT_MARK = '\u200e';
+const keptStraight = ([first, ...rest]) => [{ ...first, text: LEFT_TO_RIGHT_MARK + first.text }, ...rest];
 
 /**
  * Items in page order (left to right) → reading order, for a right-to-left line.
@@ -95,18 +88,26 @@ const asLatin = (item) => (TURNED[item.text] ? { ...item, text: TURNED[item.text
 export function toReadingOrder(items) {
   const text = items.map((i) => i.text).join('');
   if (text.length !== items.length) return [...items].reverse();
-  if (ALL_LATIN.test(text)) return items.map(asLatin);
+  if (ALL_LATIN.test(text) && !ONLY_A_MEASURE.test(text)) return items.map(asLatin);
   const found = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');
-  const lead = isTurned(found) ? '' : found;
+  const last = [...text.matchAll(RUNS)].pop();
+  const isInLast = last && isStraight(last) && last.index + last[0].length === text.length && last[0].length > found.length;
+  const lead = isInLast || isTurned(found) ? '' : found;
   const end = text.length - lead.length;
   const units = [];
   let at = 0;
-  for (const run of text.slice(0, end).matchAll(LEFT_TO_RIGHT)) {
-    for (; at < run.index; at++) units.push([items[at]]);
-    units.push(items.slice(at, at + run[0].length).map(asLatin));
-    at += run[0].length;
+  const take = (length, straight = false) => {
+    const letters = items.slice(at, at + length).map(asLatin);
+    // Nothing comes before the start of the line. A mark there would turn the whole paragraph.
+    units.push(straight && at + length < text.length ? keptStraight(letters) : letters);
+    at += length;
+  };
+  for (const run of text.slice(0, end).matchAll(RUNS)) {
+    while (at < run.index) units.push([items[at++]]);
+    const isTurnedRun = run.groups.degrees || (run.groups.span && !isRising(run[0]));
+    for (const part of isTurnedRun ? run[0].match(/[0-9:]+|./g) : [run[0]]) take(part.length, isStraight(run));
   }
-  for (; at < end; at++) units.push([items[at]]);
+  while (at < end) units.push([items[at++]]);
   return [...items.slice(end), ...units.reverse().flat()];
 }
 

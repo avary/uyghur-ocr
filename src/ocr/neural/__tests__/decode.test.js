@@ -88,6 +88,65 @@ describe('toReadingOrder', () => {
     expect(read('ەۋ %25 مالاس')).toBe('سالام 25% ۋە');
   });
 
+  describe('figures that belong together', () => {
+    // On some pages Unicode's rules have turned them round, on others the printer has not let them.
+    const MARK = '\u200e';
+    /** Both pages say the same; the second one needs a mark to stay as it is wherever the text is shown. */
+    const bothRead = (turned, straight, text) => {
+      expect(read(`ىن ${turned} ۇئ`)).toBe(`ئۇ ${text} نى`);
+      expect(read(`ىن ${straight} ۇئ`)).toBe(`ئۇ ${MARK}${text} نى`);
+    };
+
+    it('begins a telephone number with its area code', () => {
+      bothRead('2555513-0991', '0991-2555513', '0991-2555513');
+      bothRead('5513-255-0991', '0991-255-5513', '0991-255-5513');
+      bothRead('2345-9991-138', '138-9991-2345', '138-9991-2345');
+      bothRead('2345 9991 138 86+', '+86 138 9991 2345', '+86 138 9991 2345');
+      bothRead('5513-255 )0991(', ')0991( 255-5513', '(0991) 255-5513');
+      // At the start of a line a mark would turn the whole paragraph.
+      expect(read('رۇمون 2555513-0991')).toBe('0991-2555513 نومۇر');
+      expect(read('رۇمون +86 138 9991 2345')).toBe('+86 138 9991 2345 نومۇر');
+    });
+
+    it('lets years, days and hours rise', () => {
+      bothRead('1995-1990', '1990-1995', '1990-1995');
+      bothRead('22-12-2026', '2026-12-22', '2026-12-22');
+      bothRead('18:00-9:30', '9:30-18:00', '9:30-18:00');
+      bothRead('18:00 — 9:30', '9:30 — 18:00', '9:30 — 18:00');
+      // Two years before our era, and a score: nothing says they were not turned.
+      expect(read('ىن 1046-1600 ۇئ')).toBe('ئۇ 1600-1046 نى');
+      expect(read('ىن 3-2 ۇئ')).toBe('ئۇ 2-3 نى');
+    });
+
+    it('puts a unit behind its number', () => {
+      bothRead('km/h 120', '120 km/h', '120 km/h');
+      bothRead('kg 62.5', '62.5 kg', '62.5 kg');
+      bothRead('C° 20', '20 °C', '20 °C');
+      bothRead('cm 30 × 20', '20 × 30 cm', '20 × 30 cm');
+      expect(read('kg 75')).toBe('75 kg');
+      // These are names: the number belongs behind them.
+      expect(read('ىن GB 2312 ۇئ')).toBe('ئۇ GB 2312 نى');
+      expect(read('ىن Windows 11 ۇئ')).toBe('ئۇ Windows 11 نى');
+    });
+
+    it('gives sums back as they are said', () => {
+      bothRead('8 = 3 + 5', '5 + 3 = 8', '5 + 3 = 8');
+      bothRead('48 = 4 × 12', '12 × 4 = 48', '12 × 4 = 48');
+      expect(read('ىن x = 5y - 3 ۇئ')).toBe('ئۇ x = 5y - 3 نى');
+      // The reader names this sign, too, as it stands in Uyghur text.
+      expect(read('ىن x < 5 ۇئ')).toBe('ئۇ x > 5 نى');
+    });
+
+    it('keeps a sign with its number, and the slash with its address', () => {
+      bothRead('12 №', '№ 12', '№ 12');
+      bothRead('/www.idirak.com', 'www.idirak.com/', 'www.idirak.com/');
+    });
+  });
+
+  it('knows Latin letters with marks', () => {
+    expect(read('ىن Ürümchi shehiri ۇئ')).toBe('ئۇ Ürümchi shehiri نى');
+  });
+
   it('copes with nothing and with numbers alone', () => {
     expect(read('')).toBe('');
     expect(read('2026')).toBe('2026');
