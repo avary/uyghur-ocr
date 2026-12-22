@@ -2,9 +2,12 @@ The MIT License in LICENSE covers the source code of this repository.
 
 Third-party material included here keeps its own license:
 
-- public/lexicon/ug-wiki.tsv and bench/corpus/ugwiki-heldout.txt are derived
+- public/lexicon/ug-wiki.tsv and bench/corpus/ugwiki-heldout*.txt are derived
   from Uyghur Wikipedia (https://ug.wikipedia.org), licensed CC BY-SA 4.0 by
   Wikipedia contributors. See the ATTRIBUTION.txt file next to each.
+- The text on the page in docs/images/one-photo-four-tools.jpg is from the
+  Uyghur Dependency Treebank
+  (https://github.com/UniversalDependencies/UD_Uyghur-UDT), CC BY-SA 4.0.
 - public/fonts/ALKATIP Gezit.ttf is distributed under its author's terms.
 - public/models/line-finder-202612.onnx and uyghur-line-202612.onnx are two
   networks by the PaddleOCR team (Apache License 2.0). The second was changed:

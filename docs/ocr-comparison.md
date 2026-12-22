@@ -145,12 +145,12 @@ words everyone has more mistakes, ours 27.0%.
 
 ## The tools
 
-| | Reads with | Where | Takes | First download |
-|---|---|---|---|---|
-| **Uyghur OCR** (this project), [ocr.idirak.com](https://ocr.idirak.com) | A line finder and a line reader (PaddleOCR's, taught Uyghur), a word list; Tesseract as a second reader | In your browser, also offline | Pictures, PDF, TIFF | about 10 MB |
-| **Pütük OCR**, [ocr.kenjisoft.com](https://ocr.kenjisoft.com) | Three networks of its own | In your browser | Pictures, PDF, TIFF | 155 MB |
-| **UKIJ Uyghur OCR**, [ukij.org/tools/ocr](https://ukij.org/tools/ocr/public/) | Tesseract with [gheyret's model](https://github.com/gheyret/UyghurOCR) | On UKIJ's server | Pictures, PDF, TIFF, up to 20 MB | none |
-| **Tesseract's own Uyghur model** (`uig`), as in [aiocr.idirak.com](https://aiocr.idirak.com) | Tesseract | Anywhere | – | 2 MB |
+| | Reads with | Where | Takes | Gives back | First download |
+|---|---|---|---|---|---|
+| **Uyghur OCR** (this project), [ocr.idirak.com](https://ocr.idirak.com) | A line finder and a line reader (PaddleOCR's, taught Uyghur), a word list; Tesseract as a second reader | In your browser, also offline | Pictures, PDF, TIFF | Text, Markdown, Word, searchable PDF | about 10 MB |
+| **Pütük OCR**, [ocr.kenjisoft.com](https://ocr.kenjisoft.com) | Three networks of its own | In your browser | Pictures, PDF, TIFF | Text to copy | 155 MB |
+| **UKIJ Uyghur OCR**, [ukij.org/tools/ocr](https://ukij.org/tools/ocr/public/) | Tesseract with [gheyret's model](https://github.com/gheyret/UyghurOCR) | On UKIJ's server | Pictures, PDF, TIFF, up to 20 MB | Text files | none |
+| **Tesseract's own Uyghur model** (`uig`), as in [aiocr.idirak.com](https://aiocr.idirak.com) | Tesseract | Anywhere | – | – | 2 MB |
 
 All are free and need no account. **iLovePDF** was not measured: its site asks programs
 not to upload files. It lists Uyghur among its languages, and that list is the one
@@ -199,7 +199,10 @@ text was the same every time. UKIJ's site was asked for 13 pictures only, so as 
 burden it. The same model on our computer made nearly the same number of mistakes on them
 (42.4% of the words wrong, 44.0% on the site), so it read the rest there. Our own reader
 read most pages outside the browser, with the same code; on 12 pages read both ways the
-browser got 39 words wrong and the other way 40.
+browser got 39 words wrong and the other way 40. The site also cuts the page out of a
+photo and straightens it before reading. The tables are without that step. With it, 81
+words were wrong instead of 93 on the photos of the open book and the 39 pages of the
+third set where it changes something.
 
 **Counting.** The fewest words to change, add or take out to get from what was read to
 what is there, divided by the number of words there are. Punctuation is ignored, and

@@ -20,6 +20,9 @@ const DETECT_EDGE = 400;
 /** The page must cover at least this share of the photo to be trusted. */
 const MIN_PAGE_AREA = 0.12;
 
+/** A page is at most this many times as long as it is wide. A strip is something else. */
+const MAX_LENGTH = 3;
+
 /** The light region must fill its quadrilateral this well (page-shaped). */
 const MIN_FILL = 0.88;
 
@@ -367,6 +370,9 @@ export function findPage(img, { explain = false } = {}) {
   if (!isConvex(quad)) return no('not convex');
   const quadArea = polygonArea(quad);
   if (quadArea < MIN_PAGE_AREA * w * h) return no('outline too small');
+  const [top, right, bottom, left] = quad.map((corner, i) => dist(corner, quad[(i + 1) % 4]));
+  const [across, down] = [top + bottom, right + left];
+  if (Math.max(across, down) > MAX_LENGTH * Math.min(across, down)) return no('a strip, not a page');
   // A page-shaped region fills its four-cornered outline, and stays inside
   // it; a blob (a round shape, a hand) does neither.
   const fill = size / quadArea;

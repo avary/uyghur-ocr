@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRaster } from '../raster';
+import { resize } from '../ops';
 import { findPage, homography, project, warpPerspective, polygonArea, pageAspect } from '../perspective';
+import { LINE_READER_PRESET, runPipeline } from '../pipeline';
 
 /**
  * A synthetic phone photo: a light page with dark text bars, seen as the
@@ -125,6 +127,12 @@ describe('findPage', () => {
     expect(findPage(img, { explain: true }).reason).toBe('text up to the edge: a shadow, not a page');
   });
 
+  it('does not take a strip for a page', () => {
+    // The light upper part of a sign: cut to it, the word below would be gone.
+    const strip = [[10, 20], [590, 60], [590, 230], [12, 200]];
+    expect(findPage(photo({ quad: strip }), { explain: true }).reason).toBe('a strip, not a page');
+  });
+
   it('ignores a page too small to trust', () => {
     const small = [[250, 330], [350, 340], [345, 470], [255, 460]];
     expect(findPage(photo({ quad: small }))).toBeNull();
@@ -161,6 +169,18 @@ describe('warpPerspective', () => {
     const img = photo({ quad: tilted });
     const flat = warpPerspective(img, findPage(img).corners, { maxEdge: 200 });
     expect(Math.max(flat.width, flat.height)).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('runPipeline with a photo', () => {
+  it('straightens the page, but does not look for one in a small picture', () => {
+    const large = photo({ quad: cameraQuad() });
+    const small = resize(large, 300, 400);
+    expect(findPage(small)).not.toBeNull();
+    expect(runPipeline(large, { preset: LINE_READER_PRESET }).straightened).not.toBeNull();
+    const { image, straightened } = runPipeline(small, { preset: LINE_READER_PRESET });
+    expect(straightened).toBeNull();
+    expect([image.width, image.height]).toEqual([300, 400]);
   });
 });
 

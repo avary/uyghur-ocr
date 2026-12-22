@@ -62,6 +62,12 @@ const NOISE_DESPECKLE_THRESHOLD = 0.015;
  * noticeably from one side measures 0.15 and up. */
 const UNEVEN_ILLUMINATION_THRESHOLD = 0.1;
 
+/**
+ * A photo of a page is at least this large (longest side, in pixels). In a smaller
+ * picture, such as one word of a sign, what looks like a page is part of the sign.
+ */
+const MIN_PHOTO = 640;
+
 /** How far inside its outline a photographed page is cut, as a share of its half-width. */
 const TRIM = 0.015;
 
@@ -242,7 +248,8 @@ export function runPipeline(input, options = {}) {
   //     the perspective, before anything is measured, so the statistics below
   //     describe the page and not the table around it.
   let straightened = null;
-  if (options.straighten !== false && requestedPreset !== 'none' && requestedPreset !== 'screenshot') {
+  const isPhoto = Math.max(img.width, img.height) >= MIN_PHOTO;
+  if (options.straighten !== false && isPhoto && requestedPreset !== 'none' && requestedPreset !== 'screenshot') {
     const page = findPage(img);
     if (page) {
       // A little inside the outline: a sliver of table left along the edge
