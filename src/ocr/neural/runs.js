@@ -14,7 +14,8 @@
  */
 
 const LETTER = 'A-Za-zÀ-ÖØ-öø-žπ';
-export const isLatin = (character) => new RegExp(`[${LETTER}]`).test(character);
+const IS_LATIN = new RegExp(`[${LETTER}]`);
+export const isLatin = (character) => IS_LATIN.test(character);
 const AMOUNT = '[0-9]+(?:[.,][0-9]+)*';
 
 /** A number with its separators. */
