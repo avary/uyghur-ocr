@@ -1,9 +1,9 @@
 /**
  * Shared shapes for OCR results.
  *
- * The engine normalises Tesseract's output into these so that later stages —
- * the bounding-box editor, post-correction, and the export layer — do not have
- * to care whether a given result came from Tesseract or from a vision model.
+ * Everything that reads a page answers in these, so that later stages (the
+ * bounding-box editor, post-correction and the export layer) do not have to
+ * care whether a result came from the line reader, Tesseract or a vision model.
  *
  * @typedef {object} OcrBox
  * @property {number} x0
@@ -27,10 +27,11 @@
  * @property {number} confidence         0-100, mean over recognised words
  * @property {OcrLine[]} lines
  * @property {string} language           the traineddata code used
- * @property {string} source             which engine produced this ('tesseract' | provider id)
+ * @property {string} source             which engine produced this ('line-reader' | 'tesseract' | provider id)
  * @property {number} durationMs
  * @property {{width: number, height: number}} imageSize  size of the image the boxes refer to
  * @property {string[]} [preprocessSteps] what preprocessing was applied, for display
+ * @property {number} [columns]          how many columns of text stand side by side
  */
 
 export {};

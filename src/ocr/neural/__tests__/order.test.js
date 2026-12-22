@@ -18,7 +18,7 @@ function read(named, options, angle = 0) {
   // Shuffled, so that nothing depends on the order they come in.
   const order = names.map((_, i) => i).sort((a, b) => ((a * 7) % 11) - ((b * 7) % 11));
   const boxes = tilted(order.map((i) => named[i][1]), angle);
-  return readingOrder(boxes, options).map((row) => row.items.map((i) => names[order[i]]).join('+'));
+  return readingOrder(boxes, options).rows.map((row) => row.items.map((i) => names[order[i]]).join('+'));
 }
 
 /** Lines of a column: name1, name2 ... The last one ends early, as a paragraph does. */
@@ -34,6 +34,39 @@ describe('readingOrder', () => {
   it('reads the right column first, under a headline that crosses the gutter', () => {
     const page = [['title', line(260, 560, 30, 34)], ...column('r', 420, 800, 90, 5), ...column('l', 10, 390, 90, 6), ['12', line(395, 415, 300)]];
     expect(read(page)).toEqual(['title', 'r1', 'r2', 'r3', 'r4', 'r5', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6', '12']);
+  });
+
+  it('finds the gutter where boxes reach into it or over it', () => {
+    // A newspaper: five narrow columns, one line height apart, boxes drawn a
+    // little too wide, and now and then one that reaches its neighbour.
+    const page = [0, 1, 2, 3, 4].flatMap((c) => column('abcde'[c], 1480 - 370 * c - 356, 1480 - 370 * c + 6, 60, 9)
+      .map(([name, b], i) => [name, i === 2 + c && c < 4 ? line(b.cx - b.width / 2 - 22, b.cx + b.width / 2, b.cy) : b]));
+    const names = [...'abcde'].flatMap((c) => Array.from({ length: 9 }, (_, i) => `${c}${i + 1}`));
+    expect(read(page)).toEqual(names);
+    expect(read([['title', line(300, 1100, 20, 40)], ...page], {}, 0.02)).toEqual(['title', ...names]);
+  });
+
+  it('starts every column anew under a headline that covers only some of them', () => {
+    const article = (n, top) => [0, 1, 2].flatMap((c) => column(`${n}${'abc'[c]}`, 1100 - 370 * c - 350, 1100 - 370 * c, top, 4));
+    // Over the middle column and a little of the others; the second one over two columns.
+    const page = [['A', line(320, 800, 20, 40)], ...article(1, 70), ['B', line(500, 1000, 220, 40)], ...article(2, 270)];
+    const names = (n) => [...'abc'].flatMap((c) => [1, 2, 3, 4].map((i) => `${n}${c}${i}`));
+    expect(read(page)).toEqual(['A', ...names(1), 'B', ...names(2)]);
+  });
+
+  it('lets a column run on beside a headline of its neighbours', () => {
+    // The right column is an article of its own; the two others have a second headline.
+    const page = [
+      ...column('r', 760, 1100, 50, 12),
+      ...column('a', 380, 730, 50, 4), ...column('b', 0, 350, 50, 4), ['B', line(150, 600, 200, 40)], ...column('c', 380, 730, 250, 5), ...column('d', 0, 350, 250, 5),
+    ];
+    const names = (n, count) => Array.from({ length: count }, (_, i) => `${n}${i + 1}`);
+    expect(read(page)).toEqual([...names('r', 12), ...names('a', 4), ...names('b', 4), 'B', ...names('c', 5), ...names('d', 5)]);
+  });
+
+  it('keeps a text in one column together above two columns', () => {
+    const boxes = [...column('t', 10, 800, 30, 4), ...column('r', 420, 800, 170, 4), ...column('l', 10, 390, 170, 4)].map(([, b]) => b);
+    expect(readingOrder(boxes).rows.map((r) => r.paragraph)).toEqual([true, false, false, false, true, false, false, false, true, false, false, false]);
   });
 
   it('reads the left column first in a left-to-right text', () => {
@@ -81,12 +114,21 @@ describe('readingOrder', () => {
 
   it('marks new paragraphs by a wider gap or another letter size', () => {
     const boxes = [line(100, 700, 20, 40), line(100, 700, 70), line(100, 700, 100), line(100, 700, 130), line(100, 700, 185), line(100, 700, 215)];
-    expect(readingOrder(boxes).map((r) => r.paragraph)).toEqual([true, true, false, false, true, false]);
+    expect(readingOrder(boxes).rows.map((r) => r.paragraph)).toEqual([true, true, false, false, true, false]);
   });
 
   it('copes with nothing and with one box', () => {
-    expect(readingOrder([])).toEqual([]);
-    expect(readingOrder([line(0, 10, 10)])).toEqual([{ items: [0], paragraph: true, column: 0 }]);
+    expect(readingOrder([])).toEqual({ rows: [], columns: 0 });
+    expect(readingOrder([line(0, 10, 10)])).toEqual({ rows: [{ items: [0], paragraph: true }], columns: 1 });
+  });
+
+  it('counts the columns that stand side by side', () => {
+    const boxes = (named) => named.map(([, box]) => box);
+    const two = [...column('a', 420, 800, 60, 3), ...column('b', 10, 390, 60, 3)];
+    const three = [...column('c', 540, 800, 260, 4), ...column('d', 270, 510, 260, 4), ...column('e', 0, 240, 260, 4)];
+    expect(readingOrder(boxes(column('a', 100, 700, 50, 5))).columns).toBe(1);
+    expect(readingOrder(boxes(two)).columns).toBe(2);
+    expect(readingOrder(boxes([...two, ['title', line(200, 600, 200, 34)], ...three])).columns).toBe(3);
   });
 });
 

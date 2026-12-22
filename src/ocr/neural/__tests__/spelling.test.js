@@ -44,6 +44,12 @@ describe('createSpelling', () => {
     expect(sum).toBeCloseTo(1, 2);
   });
 
+  it('knows whole words', () => {
+    expect(spelling.isWord('گۈل')).toBe(true);
+    expect(spelling.isWord('گۇل')).toBe(false);
+    expect(spelling.isWord('')).toBe(false);
+  });
+
   it('survives an empty or broken list', () => {
     const empty = createSpelling('', { bits: 8 });
     expect(costOf('كىتاب', empty)).toBeGreaterThan(0);
@@ -77,6 +83,14 @@ describe('likeliestLetters', () => {
     const steps = [{ ل: 0.99 }, {}, { ۇ: 0.55, ۈ: 0.44 }, {}, { ك: 0.5, گ: 0.49 }];
     expect(lettersSeen(line(steps), steps.length, classes).map((l) => l.text).join('')).toBe('لۇك');
     expect(read(steps)).toBe('لۈگ');
+  });
+
+  it('prefers a whole word of the list where letters alone leave it open', () => {
+    // Without a say in single letters, only the finished word counts.
+    const steps = [{ ل: 0.99 }, {}, { ۇ: 0.55, ۈ: 0.44 }, {}, { گ: 0.99 }, {}];
+    expect(read(steps, { weight: 0, bonus: 0, wordBonus: 0 })).toBe('لۇگ');
+    expect(read(steps, { weight: 0, bonus: 0, wordBonus: 1 })).toBe('لۈگ');
+    expect(read([...steps, { ' ': 0.99 }, {}, { ن: 0.99 }], { weight: 0, bonus: 0, wordBonus: 1 })).toBe('لۈگ ن');
   });
 
   it('believes the picture when it is clear, whatever the list says', () => {

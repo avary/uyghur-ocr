@@ -13,9 +13,9 @@
 
 import { likeliestLetters } from './beam';
 import { findBoxes, outerBox, partOf } from './boxes';
-import { lineInput, pageInput, whiteStrip } from './crop';
+import { columnGaps, lineInput, pageInput } from './crop';
 import { lettersSeen, toReadingOrder, toWords } from './decode';
-import { joinedColumns, readingOrder } from './order';
+import { readingOrder } from './order';
 
 /** White space to take along when a line is cut out, in line heights. */
 const MARGIN_ENDS = 0.3;
@@ -24,8 +24,11 @@ const MARGIN_SIDES = 0.06;
 /** The line reader gives one answer per this many pixels of its input. */
 const STEP = 8;
 
-/** White between two columns, in line heights; the space between words is narrower. */
+/** White between two columns, in line heights. */
 const MIN_WHITE = 0.6;
+
+/** A box over two columns is at least this long, in line heights. */
+const MIN_JOINED = 11;
 
 /** Below this a "line" is a pattern or a picture, not text. */
 const MIN_CONFIDENCE = 0.4;
@@ -175,14 +178,12 @@ export async function readLines({ boxes, cuts, whole }, read, { direction = 'rtl
 /** Letters read, each counting as much as it is sure. */
 const weight = (words) => confidenceOf(words) ** 2 * words.reduce((sum, word) => sum + word.text.length, 0);
 
-/** Cut the boxes that lie over two columns, where the picture is white. */
+/** Cut the boxes that lie over several columns, where the gaps are. */
 export function splitColumns(image, boxes) {
-  const cuts = new Map(joinedColumns(boxes).map((cut) => [cut.index, cut]));
-  return boxes.flatMap((box, i) => {
-    const cut = cuts.get(i);
-    const white = cut && whiteStrip(image, box, cut.from - box.height, cut.to + box.height);
-    if (!white || white.to - white.from < MIN_WHITE * box.height) return [box];
-    return [partOf(box, 0, white.from), partOf(box, white.to, box.width)];
+  return boxes.flatMap((box) => {
+    if (box.width < MIN_JOINED * box.height) return [box];
+    const gaps = columnGaps(image, box, MIN_WHITE);
+    return [0, ...gaps.map((gap) => gap.to)].map((from, i) => partOf(box, from, gaps[i]?.from ?? box.width));
   });
 }
 
@@ -192,13 +193,13 @@ export function splitColumns(image, boxes) {
  * @param {import('./boxes').TiltedBox[]} boxes
  * @param {Array<Array<{text: string, confidence: number, bbox: object}>>} found  words per box
  * @param {{direction?: 'rtl'|'ltr'}} [options]
- * @returns {{text: string, confidence: number, lines: import('../types').OcrLine[]}}
+ * @returns {{text: string, confidence: number, lines: import('../types').OcrLine[], columns: number}}
  */
 export function assemblePage(boxes, found, { direction = 'rtl' } = {}) {
   // Order only what turned out to be text: a pattern the finder took for a
   // line must not open a gutter or a paragraph.
   const kept = boxes.map((_, i) => i).filter((i) => found[i]?.length && confidenceOf(found[i]) >= MIN_CONFIDENCE);
-  const rows = readingOrder(kept.map((i) => boxes[i]), { direction });
+  const { rows, columns } = readingOrder(kept.map((i) => boxes[i]), { direction });
   const lines = rows.map((row) => {
     const items = row.items.map((k) => kept[k]);
     const words = items.flatMap((i) => found[i]);
@@ -213,6 +214,7 @@ export function assemblePage(boxes, found, { direction = 'rtl' } = {}) {
     text: lines.map((line, i) => `${i ? (rows[i].paragraph ? '\n\n' : '\n') : ''}${line.text}`).join(''),
     confidence: Math.round(100 * confidenceOf(kept.flatMap((i) => found[i]))),
     lines,
+    columns,
   };
 }
 

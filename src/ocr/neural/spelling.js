@@ -6,8 +6,8 @@
  * reader walks along the line from left to right and so meets the last letter
  * of a Uyghur word first; the model counts the words backwards for that reason.
  *
- * It knows sequences of letters, not only whole words: a name or an ending that
- * is not in the list is less likely, never impossible.
+ * It knows sequences of letters, so that a name or an ending that is not in the
+ * list is less likely, never impossible, and which whole words are in the list.
  */
 
 /** The letters of the Uyghur alphabet, with the hamza carrier. */
@@ -59,21 +59,27 @@ class Table {
   }
 }
 
+/** Is this a letter of a Uyghur word, not a mark, a figure or a space? */
+export const isLetter = (character) => SYMBOL.has(character);
+
 /**
  * @param {string} tsv  "word<TAB>count" lines
- * @returns {{after: (state: number, letter: string) => {cost: number|null, state: number}, start: number}}
+ * @returns {{after: (state: number, letter: string) => {cost: number|null, state: number}, start: number, isWord: (word: string) => boolean}}
  *   `after`: the cost (minus the logarithm of the likelihood) of a character
  *   after what `state` stands for, and the state behind it. The cost is null
  *   where spelling has nothing to say: between words, for numbers and marks
  */
 export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bits = 19 } = {}) {
   const table = new Table(bits);
+  const words = new Set();
   const room = 0.8 * (table.mask + 1);
   let total = 0;
   const single = new Float64Array(SYMBOLS + 2);
   for (const row of tsv.split('\n')) {
     const [word, count] = row.split('\t');
-    if (!word || table.size > room) continue;
+    if (!word) continue;
+    if (word.length > 1) words.add(word);
+    if (table.size > room) continue;
     const weight = Number(count) ** power || 1;
     const symbols = [EDGE];
     for (let i = word.length - 1; i >= 0; i--) symbols.push(SYMBOL.get(word[i]) ?? EDGE);
@@ -116,6 +122,7 @@ export function createSpelling(tsv, { reach = REACH, power = FREQUENCY_POWER, bi
   return {
     start: EDGE,
     size: table.size,
+    isWord: (word) => words.has(word),
     after(state, letter) {
       const symbol = SYMBOL.get(letter) ?? EDGE;
       if (symbol === EDGE && state === EDGE) return OUTSIDE;

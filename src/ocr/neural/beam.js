@@ -4,8 +4,9 @@
  * `lettersSeen` in decode.js takes the best letter at every step. This keeps
  * several readings of the line so far side by side, adds up all the ways each
  * can come about (prefix beam search for CTC), and lets a spelling model have
- * a say whenever a letter is added.
+ * a say whenever a letter is added and whenever a word is complete.
  */
+import { isLetter } from './spelling';
 
 /** Readings kept side by side. */
 const WIDTH = 12;
@@ -14,11 +15,14 @@ const WIDTH = 12;
 const MIN_CHANCE = 1e-3;
 
 /** Weight of spelling against the picture. */
-const SPELLING = 0.5;
+const SPELLING = 0.4;
 
 /** What every letter earns: spelling makes each one cost something, and without
  * this the search would leave out letters it can hardly see. */
-const LETTER = 2;
+const LETTER = 1.8;
+
+/** What a word of the word list earns once it is complete. */
+const WORD = 1.5;
 
 /**
  * @param {Float32Array} scores  probabilities, step after step
@@ -27,8 +31,16 @@ const LETTER = 2;
  * @param {ReturnType<typeof import('./spelling').createSpelling>} spelling
  * @returns {import('./decode').SeenLetter[]}  left to right
  */
-export function likeliestLetters(scores, steps, classes, spelling, { width = WIDTH, weight = SPELLING, bonus = LETTER, minChance = MIN_CHANCE } = {}) {
+export function likeliestLetters(scores, steps, classes, spelling, {
+  width = WIDTH, weight = SPELLING, bonus = LETTER, wordBonus = WORD, minChance = MIN_CHANCE,
+} = {}) {
   const count = scores.length / steps;
+  // What spelling says to one more character after a reading.
+  const extraFor = (node, cost, character) => {
+    if (cost === null) return 0;
+    const extra = bonus - weight * cost;
+    return isLetter(character) || !spelling.isWord(lastWord(node, classes)) ? extra : extra + wordBonus;
+  };
   // A reading is the chain of its letters. `blank` and `letter` are the chances
   // of all ways to it that end in "nothing new" and in its last letter.
   const root = { parent: null, type: 0, state: spelling.start, extra: 0, next: new Map(), from: 0, to: 0, peak: 0, blank: 1, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
@@ -64,7 +76,7 @@ export function likeliestLetters(scores, steps, classes, spelling, { width = WID
         let child = node.next.get(c);
         if (!child) {
           const { cost, state } = spelling.after(node.state, classes[c]);
-          child = { parent: node, type: c, state, extra: node.extra + (cost === null ? 0 : bonus - weight * cost), next: new Map(), from: step, to: step, peak: 0, blank: 0, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
+          child = { parent: node, type: c, state, extra: node.extra + extraFor(node, cost, classes[c]), next: new Map(), from: step, to: step, peak: 0, blank: 0, letter: 0, newBlank: 0, newLetter: 0, step: -1, rank: 0 };
           node.next.set(c, child);
         }
         if (chance > child.peak) {
@@ -93,10 +105,17 @@ export function likeliestLetters(scores, steps, classes, spelling, { width = WID
   let high = -Infinity;
   for (const node of beam) {
     const { cost } = spelling.after(node.state, ' ');
-    const rank = node.rank + (cost === null ? 0 : bonus - weight * cost);
+    const rank = node.rank + extraFor(node, cost, ' ');
     if (rank > high) { high = rank; winner = node; }
   }
   const letters = [];
   for (let node = winner; node.parent; node = node.parent) letters.push({ text: classes[node.type], confidence: node.peak, from: node.from, to: node.to });
   return letters.reverse();
+}
+
+/** The word a reading ends in. Its first letter was read last. */
+function lastWord(node, classes) {
+  let word = '';
+  for (let at = node; at.parent && isLetter(classes[at.type]); at = at.parent) word += classes[at.type];
+  return word;
 }

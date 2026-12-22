@@ -103,7 +103,7 @@ function ask(message, transfer) {
  * @param {number} [options.workers]  how many may work at once
  * @param {'rtl'|'ltr'} [options.direction]
  * @param {(percent: number, phase: 'load'|'read') => void} [options.onProgress]
- * @returns {Promise<{text: string, confidence: number, lines: import('../types').OcrLine[]}>}
+ * @returns {Promise<ReturnType<typeof import('./reader').assemblePage>>}
  */
 export async function readPage(image, { workers = workersFor(), direction = 'rtl', onProgress } = {}) {
   limit = Math.max(1, workers);

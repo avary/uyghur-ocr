@@ -85,42 +85,76 @@ export function lineInput(image, box) {
   return { data, width, height: LINE_HEIGHT, scale: along };
 }
 
-/** A column of pixels is empty when it varies less than this share of what inked ones do. */
+/** Paper varies by less than this share of the difference between paper and ink. */
 const EMPTY = 0.25;
 
+/** For the search for gaps the picture is looked at with this many points per line height. */
+const POINTS = 10;
+
+/** The gap between two columns goes on over the lines around: this far from the
+ * middle of the line both ways, or further one way, in line heights. */
+const BOTH_WAYS = 1.6;
+const ONE_WAY = 2.7;
+
 /**
- * The widest white strip across a line, between two distances from its left end.
+ * Where the gap between two columns runs through a box. In narrow columns the
+ * finder sometimes takes two lines for one. A space between two words is white
+ * for the height of its line; the space between two columns, for many lines (a
+ * rule may stand in it).
  *
  * @param {{data: Uint8ClampedArray, width: number, height: number}} image
  * @param {import('./boxes').TiltedBox} box
- * @returns {{from: number, to: number}|null}  distances from the left end of the box
+ * @param {number} least  the narrowest gap that counts, in line heights
+ * @returns {Array<{from: number, to: number}>}  distances from the left end of the box
  */
-export function whiteStrip(image, box, from, to) {
-  const input = lineInput(image, box);
-  const inked = Math.round(box.width / input.scale);
-  // How much each column varies from top to bottom (green plane): ink or not.
-  const range = new Float32Array(Math.min(inked, input.width));
-  for (let x = 0; x < range.length; x++) {
-    let low = 1;
-    let high = -1;
-    for (let y = 0; y < LINE_HEIGHT; y++) {
-      const v = input.data[(LINE_HEIGHT + y) * input.width + x];
+export function columnGaps(image, box, least) {
+  const step = box.height / POINTS;
+  const width = Math.floor(box.width / step);
+  const middle = Math.ceil(ONE_WAY * POINTS);
+  const height = 2 * middle + 1;
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  const left = -box.width / 2;
+  const top = -(middle + 0.5) * step;
+  const grid = sample(image, {
+    width, height, x: box.cx + left * cos - top * sin, y: box.cy + left * sin + top * cos, ux: step * cos, uy: step * sin, vx: -step * sin, vy: step * cos,
+  }).subarray(width * height, 2 * width * height);
+
+  // How much each upright row of points varies within the line: ink or not.
+  const half = POINTS / 2;
+  const range = Float32Array.from({ length: width }, (_, x) => {
+    let low = 255;
+    let high = 0;
+    for (let y = middle - half; y <= middle + half; y++) {
+      const v = grid[y * width + x];
       if (v < low) low = v;
       if (v > high) high = v;
     }
-    range[x] = high - low;
-  }
-  const inkLevel = [...range].sort((a, b) => a - b)[Math.floor(range.length * 0.8)];
-  const first = Math.max(0, Math.floor(from / input.scale));
-  const last = Math.min(range.length, Math.ceil(to / input.scale));
-  let best = null;
-  let start = first;
-  for (let x = first; x <= last; x++) {
-    if (x < last && range[x] < EMPTY * inkLevel) continue;
-    if (!best || x - start > best.to - best.from) best = { from: start, to: x };
+    return high - low;
+  });
+  const limit = EMPTY * [...range].sort((a, b) => a - b)[Math.floor(width * 0.8)];
+  const runs = (x, way) => {
+    const paper = grid[middle * width + x];
+    let y = 0;
+    while (y < middle && Math.abs(grid[(middle + way * (y + 1)) * width + x] - paper) < limit) y += 1;
+    return y;
+  };
+  const isGap = (x) => {
+    if (!(range[x] < limit)) return false;
+    const up = runs(x, -1);
+    const down = runs(x, 1);
+    return Math.max(up, down) >= middle || Math.min(up, down) >= BOTH_WAYS * POINTS;
+  };
+
+  const gaps = [];
+  let start = 0;
+  for (let x = 0; x <= width; x++) {
+    if (x < width && isGap(x)) continue;
+    // White at an end of the box is only its margin.
+    if (start > 0 && x < width && x - start >= least * POINTS) gaps.push({ from: start * step, to: x * step });
     start = x + 1;
   }
-  return best && best.to > best.from ? { from: best.from * input.scale, to: best.to * input.scale } : null;
+  return gaps;
 }
 
 /**

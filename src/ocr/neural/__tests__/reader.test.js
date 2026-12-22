@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { assemblePage, confidenceOf, createReader, cutLine, cutPage, readLines, splitColumns } from '../reader';
-import { joinedColumns } from '../order';
-import { whiteStrip } from '../crop';
 
 const box = (x0, x1, cy, height = 20) => ({ cx: (x0 + x1) / 2, cy, width: x1 - x0, height, angle: 0, score: 0.9 });
 const word = (text, x0, x1, confidence = 0.9) => ({ text, confidence, bbox: { x0, x1, y0: 0, y1: 10 } });
@@ -17,50 +15,36 @@ function page(width, height, parts) {
   return { data, width, height };
 }
 
-/** Two columns of four rows; the first row is one box over both. */
-const rows = [40, 70, 100, 130];
-const joined = [box(20, 780, 40), ...rows.slice(1).flatMap((y) => [box(20, 385, y), box(415, 780, y)])];
+describe('boxes over two columns', () => {
+  /** Two columns, some of their rows taken for one line. */
+  const rows = Array.from({ length: 8 }, (_, i) => 40 + i * 28);
+  const columns = rows.flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 405, x1: 780, cy }]);
+  const joined = (row) => splitColumns(page(800, 280, columns), [box(14, 786, rows[row])]);
 
-describe('two columns taken for one line', () => {
-  const twoColumns = page(800, 170, rows.flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 415, x1: 780, cy }]));
-
-  it('are cut where the other rows have their gap', () => {
-    const found = joinedColumns(joined);
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ index: 0, from: 365, to: 395 });
-    const boxes = splitColumns(twoColumns, joined);
-    expect(boxes).toHaveLength(8);
-    expect(boxes[0].cx + boxes[0].width / 2).toBeCloseTo(385, -1);
-    expect(boxes[1].cx - boxes[1].width / 2).toBeCloseTo(415, -1);
+  it('are cut at the gap: at the top, in the middle and at the end of a column', () => {
+    for (const row of [0, 1, 4, 7]) {
+      const boxes = joined(row);
+      expect(boxes).toHaveLength(2);
+      expect(Math.abs(boxes[0].cx + boxes[0].width / 2 - 385)).toBeLessThan(6);
+      expect(Math.abs(boxes[1].cx - boxes[1].width / 2 - 405)).toBeLessThan(6);
+      expect(boxes[0].cx - boxes[0].width / 2).toBeCloseTo(14);
+      expect(boxes[1].cx + boxes[1].width / 2).toBeCloseTo(786);
+    }
   });
 
-  it('stay whole when there is ink in the gap: a headline', () => {
-    const headline = page(800, 170, [{ x0: 20, x1: 780, cy: 40 }, ...rows.slice(1).flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 415, x1: 780, cy }])]);
-    expect(splitColumns(headline, joined)).toHaveLength(7);
+  it('are cut where a rule stands in the gap, and into three where there are three columns', () => {
+    const ruled = page(800, 280, columns);
+    for (let y = 20; y < 260; y++) ruled.data.fill(0, (y * 800 + 395) * 4, (y * 800 + 397) * 4 + 3);
+    expect(splitColumns(ruled, [box(14, 786, rows[3])])).toHaveLength(2);
+    const three = rows.flatMap((cy) => [{ x0: 20, x1: 250, cy }, { x0: 270, x1: 510, cy }, { x0: 530, x1: 780, cy }]);
+    expect(splitColumns(page(800, 280, three), [box(14, 786, rows[3])])).toHaveLength(3);
   });
 
-  it('stay whole when only a space between two words is there', () => {
-    const caption = page(800, 170, [{ x0: 20, x1: 396, cy: 40 }, { x0: 404, x1: 780, cy: 40 }, ...rows.slice(1).flatMap((cy) => [{ x0: 20, x1: 385, cy }, { x0: 415, x1: 780, cy }])]);
-    expect(splitColumns(caption, joined)).toHaveLength(7);
-  });
-
-  it('are not looked for on a page with one column', () => {
-    expect(joinedColumns(rows.map((y) => box(20, 780, y)))).toEqual([]);
-  });
-});
-
-describe('whiteStrip', () => {
-  it('finds the widest white part between two places', () => {
-    const image = page(400, 40, [{ x0: 10, x1: 150, cy: 20 }, { x0: 158, x1: 240, cy: 20 }, { x0: 290, x1: 390, cy: 20 }]);
-    const strip = whiteStrip(image, box(10, 390, 20), 100, 330);
-    expect(strip.from).toBeCloseTo(230, -1);
-    expect(strip.to).toBeCloseTo(280, -1);
-  });
-
-  it('says so when there is none', () => {
-    const image = page(400, 40, [{ x0: 10, x1: 390, cy: 20 }]);
-    const strip = whiteStrip(image, box(10, 390, 20), 100, 300);
-    expect(strip === null || strip.to - strip.from < 8).toBe(true);
+  it('stay whole over a headline, and where only this line has a wide space', () => {
+    const headline = page(800, 280, [{ x0: 20, x1: 780, cy: rows[0] }, ...columns.slice(2)]);
+    expect(splitColumns(headline, [box(14, 786, rows[0])])).toHaveLength(1);
+    const text = page(800, 280, rows.flatMap((cy, i) => (i === 3 ? [{ x0: 20, x1: 385, cy }, { x0: 405, x1: 780, cy }] : [{ x0: 20, x1: 780, cy }])));
+    expect(splitColumns(text, [box(14, 786, rows[3])])).toHaveLength(1);
   });
 });
 
@@ -79,7 +63,7 @@ describe('assemblePage', () => {
   it('leaves out what is hardly text, and finds nothing on an empty page', () => {
     const boxes = [box(20, 380, 40), box(20, 380, 70)];
     expect(assemblePage(boxes, [[word('ياخشى', 300, 380)], [word('ۋۋۋ', 300, 380, 0.2)]]).text).toBe('ياخشى');
-    expect(assemblePage([], [])).toEqual({ text: '', confidence: 0, lines: [] });
+    expect(assemblePage([], [])).toEqual({ text: '', confidence: 0, lines: [], columns: 0 });
   });
 
   it('joins the pieces of one row', () => {
