@@ -62,7 +62,7 @@ import { createProgressTracker } from '../ocr/progress';
 import { rotateDataUrl, normalizeAngle } from '../utils/rotateImage';
 import { cropDataUrl, isWholeImage } from '../utils/cropImage';
 import RegionSelector from '../components/RegionSelector';
-import { unsureSpans, UNSURE_BELOW } from '../ocr/unsure';
+import { doubtfulWords, unsureBelow, unsureSpans } from '../ocr/unsure';
 import { canReadWithNetworks, readWithNetworks, stopReaders, warmReader } from '../ocr/neural';
 import { ocrPage as ocrPageCopy } from '../content/landing';
 
@@ -374,7 +374,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
   }, [compareSource, compareRotation]);
 
   // Words the engine read with low confidence, found in the current text.
-  // Only for Tesseract results, which carry a confidence per word.
+  // Not for text from the AI, which has no confidence per word.
   const unsure = useMemo(
     () => (ocrResult?.lines?.length && !aiResult ? unsureSpans(text, ocrResult) : []),
     [text, ocrResult, aiResult],
@@ -1034,12 +1034,13 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
       onProgress: (percent, phase) => tracker.report(phase, percent),
     }) ?? await readWithTesseract(source, { adjustments, areaStep, tracker });
 
-    // 3. Fix OCR slips with the word list, when switched on. The OCR text
-    //    stays in ocrResult and in autocorrect.original.
+    // 3. Fix OCR slips with the word list, when switched on: after the line
+    //    reader, only words it was not sure of. The OCR text stays in
+    //    ocrResult and in autocorrect.original.
     let text = result.text;
     let autocorrect = null;
     if (autoCorrect && language === 'uig' && result.text?.trim()) {
-      const fixed = await autocorrectText(result.text);
+      const fixed = await autocorrectText(result.text, { doubtful: doubtfulWords(result) });
       if (fixed) {
         text = fixed.text;
         autocorrect = fixed;
@@ -2800,7 +2801,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                           </span>
                         )}
                         {unsure.length > 0 && (
-                          <span className="flex items-center gap-2" title={`Words the engine read with under ${UNSURE_BELOW}% confidence`}>
+                          <span className="flex items-center gap-2" title={`Words the engine read with under ${unsureBelow(ocrResult)}% confidence`}>
                             <span className="w-6 border-b-2 border-dotted border-amber-400" aria-hidden="true" />
                             <span className={`tabular-nums font-semibold ${darkMode ? 'text-amber-300' : 'text-amber-800'}`}>{unsure.length}</span>
                             <T v={flaggedLegend.unsure} />

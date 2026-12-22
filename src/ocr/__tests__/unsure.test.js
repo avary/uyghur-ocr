@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unsureSpans, UNSURE_BELOW } from '../unsure';
+import { doubtfulWords, unsureBelow, unsureSpans } from '../unsure';
 
 const result = (words) => ({ lines: [{ words: words.map(([text, confidence]) => ({ text, confidence })) }] });
 
@@ -31,6 +31,24 @@ describe('unsureSpans', () => {
   it('handles results without word boxes', () => {
     expect(unsureSpans('text', { text: 'text' })).toEqual([]);
     expect(unsureSpans('', result([['a', 1]]))).toEqual([]);
-    expect(UNSURE_BELOW).toBeGreaterThan(0);
+  });
+
+  it('has a limit of its own for each reader', () => {
+    const words = [['ئۇيغۇر', 63]];
+    expect(unsureSpans('ئۇيغۇر', result(words))).toHaveLength(1);
+    expect(unsureSpans('ئۇيغۇر', { ...result(words), source: 'line-reader' })).toHaveLength(0);
+    expect(unsureBelow({ source: 'line-reader' })).toBeLessThan(unsureBelow({ source: 'tesseract' }));
+  });
+});
+
+describe('doubtfulWords', () => {
+  it('lists the words the line reader was not sure of', () => {
+    const read = result([['ئۇيغۇر', 99], ['تىلى', 71], ['گۈزەل.', 40]]);
+    expect(doubtfulWords({ ...read, source: 'line-reader' })).toEqual(['تىلى', 'گۈزەل.']);
+    expect(doubtfulWords({ source: 'line-reader' })).toEqual([]);
+  });
+
+  it('leaves it open for Tesseract', () => {
+    expect(doubtfulWords(result([['ئۇيغۇر', 40]]))).toBeNull();
   });
 });

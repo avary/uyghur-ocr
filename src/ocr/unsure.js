@@ -9,19 +9,24 @@
  * is edited: an edited word simply stops matching and is no longer marked.
  */
 
-/** Below this confidence a word is marked as unsure. */
-export const UNSURE_BELOW = 65;
+/**
+ * Below this confidence a word is marked as unsure. The two readers do not mean
+ * the same by it: the line reader is nearly always sure, and usually right.
+ */
+export function unsureBelow(result) {
+  return result?.source === 'line-reader' ? 60 : 65;
+}
 
 /** Words this short (one letter, a lone digit or mark) are left out: too noisy. */
 const MIN_LENGTH = 2;
 
 /**
  * @param {string} text  the page's current text
- * @param {{lines?: Array<{words?: Array<{text: string, confidence: number}>}>}} result  the OCR result
+ * @param {{source?: string, lines?: Array<{words?: Array<{text: string, confidence: number}>}>}} result  the OCR result
  * @param {number} [threshold]
  * @returns {Array<{start: number, end: number, word: string, confidence: number}>}
  */
-export function unsureSpans(text, result, threshold = UNSURE_BELOW) {
+export function unsureSpans(text, result, threshold = unsureBelow(result)) {
   const spans = [];
   if (!text || !result?.lines?.length) return spans;
   let cursor = 0;
@@ -44,4 +49,19 @@ export function unsureSpans(text, result, threshold = UNSURE_BELOW) {
     }
   }
   return spans;
+}
+
+/** The line reader is given to doubt below this: a correction may then know better. */
+const DOUBTFUL_BELOW = 80;
+
+/**
+ * The words automatic correction may change (src/autocorrect). The line reader
+ * already reads with the word list at hand, so a word it is sure of is right
+ * even when it is not in the list. Tesseract knows little of the list: null,
+ * any word may be changed.
+ */
+export function doubtfulWords(result) {
+  if (result?.source !== 'line-reader') return null;
+  return (result.lines ?? []).flatMap((line) => line.words ?? [])
+    .filter((word) => word.confidence < DOUBTFUL_BELOW).map((word) => word.text);
 }

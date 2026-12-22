@@ -39,7 +39,7 @@ self.onmessage = async ({ data }) => {
     try {
       if (!ready) throw new Error('not started');
       const corrector = await ready;
-      self.postMessage({ id: data.id, result: corrector.correctText(data.text) });
+      self.postMessage({ id: data.id, result: corrector.correctText(data.text, { doubtful: data.doubtful }) });
     } catch (error) {
       self.postMessage({ id: data.id, error: String(error?.message ?? error) });
     }

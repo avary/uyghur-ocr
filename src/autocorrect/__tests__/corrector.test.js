@@ -110,4 +110,14 @@ describe('Corrector.correctText', () => {
   it('normalizes first, as the word list was', () => {
     expect(c.correctText('كىـــتاب').text).toBe('كىتاب');
   });
+
+  it('changes only the doubtful words, where it is told which they are', () => {
+    const { text: fixed, changes } = c.correctText(text, { doubtful: ['«كىناب»'] });
+    expect(fixed).toBe('ئۇيغۇز تىلى ناھايىنى گۈزەل، 2026-يىلى «كىتاب» OCR.\nئايا!');
+    expect(changes.filter((ch) => ch.kind === 'corrected').map((ch) => ch.original)).toEqual(['كىناب']);
+    // The others are marked, with the correction first among the suggestions.
+    expect(changes.find((ch) => ch.original === 'ئۇيغۇز')).toMatchObject({ kind: 'uncertain', correction: null });
+    expect(changes.find((ch) => ch.original === 'ئۇيغۇز').suggestions[0]).toBe('ئۇيغۇر');
+    expect(c.correctText(text, { doubtful: [] }).changes.every((ch) => ch.kind === 'uncertain')).toBe(true);
+  });
 });

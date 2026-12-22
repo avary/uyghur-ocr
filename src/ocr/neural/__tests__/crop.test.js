@@ -32,15 +32,23 @@ describe('pageInput', () => {
 });
 
 describe('lineInput', () => {
-  it('brings a line to the reader height and pads a short one with grey', () => {
+  it('brings a line to the reader height, draws it wider and pads a short one with grey', () => {
     const image = picture(200, 100, () => [0, 0, 0]);
-    const line = lineInput(image, { cx: 100, cy: 50, width: 80, height: 40, angle: 0 });
+    const line = lineInput(image, { cx: 100, cy: 50, width: 50, height: 40, angle: 0 });
     expect(line.height).toBe(LINE_HEIGHT);
     expect(line.width).toBe(128);
+    // 50 x 40 is 60 x 48 at this height, and 84 wide after stretching.
     expect(line.data[0]).toBeCloseTo(-1);
-    expect(line.data[95]).toBeCloseTo(-1);
-    expect(line.data[96]).toBe(0);
-    expect(line.scale).toBeCloseTo(80 / 96);
+    expect(line.data[83]).toBeCloseTo(-1);
+    expect(line.data[84]).toBe(0);
+    expect(line.scale).toBeCloseTo(50 / 84);
+  });
+
+  it('squeezes a line that is far too long', () => {
+    const image = picture(3000, 20, () => [0, 0, 0]);
+    const line = lineInput(image, { cx: 1500, cy: 10, width: 3000, height: 20, angle: 0 });
+    expect(line.width).toBe(3200);
+    expect(line.scale).toBeCloseTo(3000 / 3200);
   });
 
   it('averages when shrinking, so that thin strokes and dots are kept', () => {

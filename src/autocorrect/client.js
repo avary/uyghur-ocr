@@ -36,16 +36,17 @@ export function warmAutocorrect() {
 /**
  * Correct one page's OCR text.
  * @param {string} text
- * @param {{timeoutMs?: number}} [options]
+ * @param {{doubtful?: string[]|null, timeoutMs?: number}} [options]  doubtful: change only these words
+ *   (see correctText in corrector.js)
  * @returns {Promise<null | {text: string, original: string, changes: Array<object>}>}
  */
-export function autocorrectText(text, { timeoutMs = 20000 } = {}) {
+export function autocorrectText(text, { doubtful = null, timeoutMs = 20000 } = {}) {
   if (typeof Worker === 'undefined' || !text?.trim()) return Promise.resolve(null);
   const w = start();
   const id = nextId++;
   return new Promise((resolve) => {
     const timer = setTimeout(() => { pending.delete(id); resolve(null); }, timeoutMs);
     pending.set(id, (result) => { clearTimeout(timer); resolve(result); });
-    w.postMessage({ type: 'correct', id, text });
+    w.postMessage({ type: 'correct', id, text, doubtful });
   });
 }

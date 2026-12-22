@@ -14,8 +14,15 @@ export const LINE_HEIGHT = 48;
 /** ... and no narrower than this; a shorter line gets grey space after it. */
 const MIN_LINE_WIDTH = 128;
 
+/**
+ * Lines are drawn this much wider than they are. The reader gives one answer
+ * per 8 pixels; where narrow letters stand close together, that is hardly one
+ * for each, and letters and spaces get lost. It was taught with such lines.
+ */
+const STRETCH = 1.4;
+
 /** Longer lines are squeezed to this: about 230 letters. */
-const MAX_LINE_WIDTH = 2400;
+const MAX_LINE_WIDTH = 3200;
 
 /** The finder looks at the page at this size: longest side, in pixels. */
 export const FINDER_SIZE = 960;
@@ -56,8 +63,8 @@ export function pageInput(image, longest = FINDER_SIZE) {
  * @returns {{data: Float32Array, width: number, height: number, scale: number}}
  *   scale: picture pixels per reader pixel along the line
  */
-export function lineInput(image, box, stretch = Number(globalThis.process?.env?.STRETCH ?? 1)) {
-  const ideal = Math.round((box.width / Math.max(1, box.height)) * LINE_HEIGHT * stretch);
+export function lineInput(image, box) {
+  const ideal = Math.round((box.width / Math.max(1, box.height)) * LINE_HEIGHT * STRETCH);
   const inked = Math.min(MAX_LINE_WIDTH, Math.max(8, ideal));
   const width = Math.max(MIN_LINE_WIDTH, Math.ceil(inked / 8) * 8);
   const along = box.width / inked;
