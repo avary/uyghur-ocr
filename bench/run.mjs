@@ -7,11 +7,13 @@
  *   npm run bench -- --conditions shadow,faded,table   # poor photos and scans
  *   npm run bench -- --gt-dir path/to/export   # real line images from the app's
  *                                              # "ground truth" ZIP export
+ *   npm run bench -- --reader tesseract        # the app's second reader
  *
  * Synthetic mode renders held-out Wikipedia sentences (bench/corpus/, never
  * counted into the lexicon) with the app's bundled Uyghur font in Chromium,
- * optionally degrades them, cleans each page as the app does (src/preprocess/;
- * --no-prepare to skip), and reads it with the model the app uses.
+ * optionally degrades them, and reads them as the app does: with the line reader
+ * (src/ocr/neural), or with --reader tesseract with the way the app falls back
+ * to, which cleans each page first (src/preprocess/; --no-prepare to skip).
  *
  * Reports CER/WER of the raw OCR text, and how well the correction engine does
  * on it: how many wrong words it flags (recall), how many of its flags are real
@@ -36,6 +38,7 @@ import { MODEL_FOLDER, modelsFor } from '../src/ocr/models';
 import { runPipeline } from '../src/preprocess/pipeline';
 import { attachPunctuation, fixUyghurComma } from '../src/ocr/engine';
 import { recoverMissedLines } from '../src/ocr/recovery';
+import { createLineReader } from './line-reader.mjs';
 import { cer, wer, scoreSuggestions, sumStats } from './metrics';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,10 +53,12 @@ const LINES_PER_PAGE = Number(opt('lines', 8));
 const CONDITIONS = opt('conditions', 'clean,degraded').split(',');
 const LEXICONS = opt('lexicon', 'seed,wiki').split(',');
 const GT_DIR = opt('gt-dir', null);
-// Re-read skipped lines (src/ocr/recovery.js), as the app does. --no-recover to disable.
+// Another model only makes sense for Tesseract.
+const READER = opt('reader', opt('model', null) || args.includes('--stock') ? 'tesseract' : 'lines');
+// For Tesseract, as in the app: re-read skipped lines (src/ocr/recovery.js); --no-recover to disable.
 const RECOVER = !args.includes('--no-recover') && !GT_DIR;
-// Clean the page first, as the app does. Real line images from the app are already clean.
-const PREPARE = !args.includes('--no-prepare') && !GT_DIR;
+// ... and clean the page first. Real line images from the app are already clean.
+const PREPARE = READER === 'tesseract' && !args.includes('--no-prepare') && !GT_DIR;
 const FONT = opt('font', join(ROOT, 'public/fonts/ALKATIP Gezit.ttf'));
 
 const CONDITION_STYLE = {
@@ -97,37 +102,43 @@ async function syntheticSamples() {
       const image = await page.locator(style.frame ? '#frame' : '#page').screenshot(
         style.jpeg ? { type: 'jpeg', quality: style.jpeg } : { type: 'png' },
       );
-      samples.push({ id: `p${p + 1}`, condition, image: PREPARE ? await prepare(page, image) : image, reference: lines.join('\n') });
+      const pixels = await decode(page, image);
+      samples.push({ id: `p${p + 1}`, condition, pixels, image: PREPARE ? prepare(pixels) : image, reference: lines.join('\n') });
     }
   }
   await browser.close();
   return samples;
 }
 
-/** Clean a page as the app does. The browser decodes it; the result is a PGM image. */
-async function prepare(page, image) {
-  const { width, height, gray } = await page.evaluate(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes]));
+/** The pixels of an image file, as the browser decodes it. */
+async function decode(page, image) {
+  const { width, height, bytes } = await page.evaluate(async (base64) => {
+    const file = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([file]));
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0);
     const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
     let text = '';
-    for (let i = 0; i < data.length; i += 4) text += String.fromCharCode(Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]));
-    return { width: bitmap.width, height: bitmap.height, gray: btoa(text) };
+    for (let i = 0; i < data.length; i += 30000) text += String.fromCharCode(...data.subarray(i, i + 30000));
+    return { width: bitmap.width, height: bitmap.height, bytes: btoa(text) };
   }, image.toString('base64'));
-  const data = new Uint8ClampedArray(width * height * 4).fill(255);
-  Buffer.from(gray, 'base64').forEach((v, i) => { data[i * 4] = v; data[i * 4 + 1] = v; data[i * 4 + 2] = v; });
-  const { image: out } = runPipeline({ width, height, data }, { preset: 'auto' });
+  return { width, height, data: new Uint8ClampedArray(Buffer.from(bytes, 'base64')) };
+}
+
+/** Clean a page as the app does for Tesseract. The result is a PGM image. */
+function prepare(raster) {
+  const { image: out } = runPipeline(raster, { preset: 'auto' });
   const pixels = Buffer.alloc(out.width * out.height);
   for (let i = 0; i < pixels.length; i++) pixels[i] = out.data[i * 4];
   return Buffer.concat([Buffer.from(`P5\n${out.width} ${out.height}\n255\n`), pixels]);
 }
 
 /** Real samples from a tesstrain-style directory: name.png + name.gt.txt. */
-function groundTruthSamples(dir) {
-  return readdirSync(dir)
+async function groundTruthSamples(dir) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  const page = await browser.newPage();
+  const samples = readdirSync(dir)
     .filter((f) => f.endsWith('.gt.txt'))
     .map((f) => {
       const base = f.slice(0, -'.gt.txt'.length);
@@ -135,6 +146,9 @@ function groundTruthSamples(dir) {
       return image && { id: base, condition: 'real', image: readFileSync(image), reference: readFileSync(join(dir, f), 'utf8') };
     })
     .filter(Boolean);
+  for (const sample of samples) sample.pixels = await decode(page, sample.image);
+  await browser.close();
+  return samples;
 }
 
 function escapeHtml(s) {
@@ -156,45 +170,62 @@ const tidy = (text) => attachPunctuation(fixUyghurComma({ text, lines: [] }, 'ui
 const pct = (x) => `${(100 * x).toFixed(1)}%`;
 const ratio = (a, b) => (b ? a / b : 0);
 
-const samples = GT_DIR ? groundTruthSamples(resolve(GT_DIR)) : await syntheticSamples();
+const samples = GT_DIR ? await groundTruthSamples(resolve(GT_DIR)) : await syntheticSamples();
 console.log(`\n${samples.length} samples (${GT_DIR ? `ground truth from ${GT_DIR}` : `${PAGES} synthetic pages × ${CONDITIONS.join('/')}`})`);
 
-// Reads with the app's model. --model FILE reads with that traineddata
-// file alone and --stock with Tesseract's own, to compare.
-const MODEL = opt('model', null);
-const cachePath = MODEL ? mkdtempSync(join(tmpdir(), 'uig-model-')) : join(ROOT, 'bench/.cache');
-mkdirSync(cachePath, { recursive: true });
-if (MODEL) copyFileSync(MODEL, join(cachePath, 'uig.traineddata'));
-const ALONE = MODEL || args.includes('--stock');
-const worker = ALONE
-  ? await createWorker('uig', 1, { cachePath })
-  : await createWorker(modelsFor('uig').models, 1, { langPath: join(ROOT, 'public', MODEL_FOLDER), cacheMethod: 'none' });
-const PAGE_PSM = GT_DIR ? PSM.SINGLE_LINE : PSM.AUTO;
-await worker.setParameters({ tessedit_pageseg_mode: PAGE_PSM });
+/** Read with Tesseract and the app's model. --model FILE reads with that
+ * traineddata file alone and --stock with Tesseract's own, to compare. */
+async function tesseract() {
+  const MODEL = opt('model', null);
+  const cachePath = MODEL ? mkdtempSync(join(tmpdir(), 'uig-model-')) : join(ROOT, 'bench/.cache');
+  mkdirSync(cachePath, { recursive: true });
+  if (MODEL) copyFileSync(MODEL, join(cachePath, 'uig.traineddata'));
+  const ALONE = MODEL || args.includes('--stock');
+  const worker = ALONE
+    ? await createWorker('uig', 1, { cachePath })
+    : await createWorker(modelsFor('uig').models, 1, { langPath: join(ROOT, 'public', MODEL_FOLDER), cacheMethod: 'none' });
+  const PAGE_PSM = GT_DIR ? PSM.SINGLE_LINE : PSM.AUTO;
+  await worker.setParameters({ tessedit_pageseg_mode: PAGE_PSM });
+  return {
+    read: async ({ image }) => {
+      const { data: raw } = await worker.recognize(image, {}, { text: true, blocks: true });
+      const data = RECOVER ? await recoverMissedLines(worker, image, raw, { restorePsm: PAGE_PSM }) : raw;
+      return { text: data.text, rawText: raw.text, recoveredLines: data.recoveredLines ?? 0, confidence: raw.confidence };
+    },
+    release: () => worker.terminate(),
+  };
+}
 
+function lineReader() {
+  const reader = createLineReader();
+  return { ...reader, read: async ({ pixels }) => { const { text, confidence } = await reader.read(pixels); return { text, rawText: text, recoveredLines: 0, confidence }; } };
+}
+
+const reader = READER === 'tesseract' ? await tesseract() : lineReader();
+console.log(`read with ${READER === 'tesseract' ? 'Tesseract' : 'the line reader'}`);
 const ocr = [];
 for (const s of samples) {
   const t0 = performance.now();
-  const { data: raw } = await worker.recognize(s.image, {}, { text: true, blocks: true });
-  const data = RECOVER ? await recoverMissedLines(worker, s.image, raw, { restorePsm: PAGE_PSM }) : raw;
+  const { text, rawText, recoveredLines, confidence } = await reader.read(s);
   ocr.push({
     ...s,
     reference: tidy(s.reference),
-    hypothesis: tidy(data.text),
-    rawHypothesis: tidy(raw.text),
-    recoveredLines: data.recoveredLines ?? 0,
+    hypothesis: tidy(text),
+    rawHypothesis: tidy(rawText),
+    recoveredLines,
     ocrMs: performance.now() - t0,
-    confidence: raw.confidence,
+    confidence,
   });
   process.stdout.write('.');
 }
-await worker.terminate();
+await reader.release();
 console.log('\n');
 
 const report = {
   date: new Date().toISOString(),
   samples: samples.length,
   gtDir: GT_DIR,
+  reader: READER,
   conditions: {},
   // Per-sample text, so a surprising number can be traced to actual output.
   outputs: ocr.map(({ id, condition, reference, hypothesis, confidence }) => ({

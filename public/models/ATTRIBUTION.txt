@@ -1,3 +1,34 @@
+The three models in this folder, and whose work they are.
+
+
+line-finder-202612.onnx: finds the lines of text in a picture
+
+Is:       PP-OCRv6_tiny_det by the PaddleOCR team, unchanged
+          https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx (inference.onnx,
+          SHA-256 193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8)
+Licence:  Apache License 2.0, Copyright PaddlePaddle Authors.
+          The licence is in LICENSE-APACHE-2.0.txt.
+
+
+uyghur-line-202612b.onnx: reads one line of printed Uyghur
+uyghur-line-202612b.json: the characters it knows
+
+Based on: arabic_PP-OCRv5_mobile_rec by the PaddleOCR team
+          https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_safetensors
+          (SHA-256 eb7ed1ed54b54955a03f7d85f6dbc625cc9fddd9c42ff3571d722ffc0ae5f059)
+Changes:  taught Uyghur in December 2026 for this project (training/line-reader/ in
+          the repository); parallel convolutions added up into one; the
+          characters Uyghur print does not need taken out; weights kept in 16 bits
+Learned from: computer-made pictures of sentences from Uyghur Wikipedia
+          (https://ug.wikipedia.org), by its contributors, CC BY-SA 4.0, and
+          1,596 of the training photos of Uyghur_OCR_SUST_RUST
+          (https://huggingface.co/datasets/anke01/Uyghur_OCR_SUST_RUST, MIT),
+          with some of their words corrected.
+          No font, text or photo is included in the model.
+Licence:  Apache License 2.0, as the original.
+          The licence is in LICENSE-APACHE-2.0.txt.
+
+
 uyghur202612.traineddata.gz: Tesseract model for printed Uyghur
 
 Based on: https://github.com/gheyret/UyghurOCR (tessdata/ukij.traineddata, the

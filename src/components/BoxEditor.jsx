@@ -13,10 +13,10 @@ import { wordEditor as copy, fill, plural } from '../content/ocr';
 /**
  * Word-level correction overlay.
  *
- * Tesseract already reports where every word is and how confident it was; until
- * now the app discarded both. Showing them turns "somewhere on this page the
- * OCR is wrong" into a short list of places to look, and lets the user fix each
- * one against the image rather than by scanning a wall of text.
+ * The reader reports where every word is and how sure it was. Showing that turns
+ * "somewhere on this page the OCR is wrong" into a short list of places to look,
+ * and lets the user fix each one against the image rather than by scanning a
+ * wall of text.
  *
  * Confidence drives the colour, so the eye goes to the uncertain words first.
  * Nothing is applied to the user's text until they press Apply.

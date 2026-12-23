@@ -126,13 +126,47 @@ function rejoinSplitRows(items, direction) {
 /**
  * Infer structure from lines in reading order.
  *
- * @param {Array<{bbox: Box, words?: Array<{text: string, bbox: Box}>, text?: string}>} lines
- * @param {{direction?: 'rtl'|'ltr'}} [options]
+ * @param {Array<{bbox: Box, words?: Array<{text: string, bbox: Box, cell?: import('./types').OcrCell}>, text?: string}>} lines
+ * @param {{direction?: 'rtl'|'ltr', seekTables?: boolean}} [options]  seekTables: look for
+ *   tables. The line reader has done that better: it saw the printed borders. Its words
+ *   say in which cell they stand
  * @returns {StructureBlock[]}
  */
-export function detectStructure(lines, { direction = 'rtl' } = {}) {
+export function detectStructure(lines, { direction = 'rtl', seekTables = true } = {}) {
+  const parts = [];
+  for (const line of lines ?? []) {
+    const table = line.words?.find((word) => word.cell)?.cell.table;
+    const last = parts[parts.length - 1];
+    if (last && last.table === table) last.lines.push(line);
+    else parts.push({ table, lines: [line] });
+  }
+  return parts.flatMap((part) => (part.table === undefined ? structureOf(part.lines, direction, seekTables) : fromCells(part.lines)));
+}
+
+const LEADER = /^[.…]+$/;
+
+/** The table made of words that say in which cell they stand. Something else may stand between two parts of it: then each begins with its own rows. */
+function fromCells(lines) {
+  const rows = [];
+  for (const { words } of lines) {
+    let at = words.find((word) => word.cell).cell;
+    for (const { text, cell } of words) {
+      at = cell ?? at;
+      // What stands in no cell stays with the word before it, but for the dots that lead from one column to the next.
+      if (!text?.trim() || (!cell && LEADER.test(text))) continue;
+      rows[at.row] ??= [];
+      (rows[at.row][at.column] ??= []).push(text);
+    }
+  }
+  const filled = rows.filter(Boolean);
+  const columns = Math.max(0, ...filled.map((row) => row.length));
+  return columns ? [{ type: 'table', rows: filled.map((row) => Array.from({ length: columns }, (_, i) => (row[i] ?? []).join(' '))) }] : [];
+}
+
+/** The structure of lines in which no table is known. */
+function structureOf(lines, direction, seekTables) {
   const items = rejoinSplitRows(
-    (lines ?? [])
+    lines
       .map((line) => ({ line, text: lineText(line), box: line.bbox }))
       .filter((item) => item.text && usable(item.box)),
     direction,
@@ -149,7 +183,7 @@ export function detectStructure(lines, { direction = 'rtl' } = {}) {
   // Capped at half a line height: ordinary word spacing never exceeds that, and
   // on a page that is mostly table the median would otherwise be a cell gap.
   const typicalGap = Math.min(pageGap || 0.3 * H, 0.5 * H);
-  const boundaries = items.map((i) => cellBoundaries(i.line, H, typicalGap));
+  const boundaries = items.map((i) => (seekTables ? cellBoundaries(i.line, H, typicalGap) : []));
   const tableOf = new Array(items.length).fill(-1);
   const tables = [];
   for (let i = 0; i < items.length;) {

@@ -1,0 +1,3 @@
+# Models: not text, whatever they look like.
+*.onnx binary
+*.gz binary

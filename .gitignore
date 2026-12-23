@@ -30,3 +30,6 @@ data/dataset/
 
 # Made by training/train.sh
 training/work/
+
+# Made by bench/compare/
+bench/compare/work*/

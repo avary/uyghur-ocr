@@ -127,6 +127,39 @@ describe('tables', () => {
     expect(detectStructure([r1, r2])[0].rows).toEqual([['a1 a2', 'b', 'c'], ['x1 x2', 'y', 'z']]);
   });
 
+  it('takes a table from words that say in which cell they stand', () => {
+    const inCell = (line, ...cells) => ({ ...line, words: line.words.map((word, i) => ({ ...word, cell: cells[i] && { table: cells[i][0], row: cells[i][1], column: cells[i][2] } })) });
+    const blocks = detectStructure([
+      prose(20),
+      // A cell of two lines, read to its end, and one beside it; a dotted line stands in no cell.
+      inCell(rtlLine(['a', 'b'], { y: 100 }), [0, 0, 0], [0, 0, 0]), inCell(rtlLine(['c'], { y: 160 }), [0, 0, 0]), inCell(rtlLine(['d', '...'], { y: 130, right: 600 }), [0, 0, 1], undefined),
+      // The second row has nothing in its first cell; then another table follows at once.
+      inCell(rtlLine(['e'], { y: 220, right: 600 }), [0, 1, 1]), inCell(rtlLine(['f', 'g'], { y: 280 }), [1, 0, 0], [1, 0, 1]),
+      prose(340),
+    ]);
+    expect(blocks.map((b) => b.type)).toEqual(['paragraph', 'table', 'table', 'paragraph']);
+    expect(blocks[1].rows).toEqual([['a b c', 'd'], ['', 'e']]);
+    expect(blocks[2].rows).toEqual([['f', 'g']]);
+  });
+
+  it('loses nothing of a table with something else in its middle', () => {
+    const at = (text, y, row, column) => ({ bbox: { x0: 0, y0: y, x1: 80, y1: y + 30 }, words: [{ text, bbox: { x0: 0, y0: y, x1: 80, y1: y + 30 }, cell: { table: 0, row, column } }] });
+    const blocks = detectStructure([at('a', 0, 0, 0), at('b', 0, 0, 1), prose(60), at('c', 120, 3, 1), at('d', 160, 5, 0)]);
+    expect(blocks.map((b) => b.rows ?? b.type)).toEqual([[['a', 'b']], 'paragraph', [['', 'c'], ['d', '']]]);
+    // A word in no cell, a note in the margin perhaps, is not lost either.
+    const row = at('b', 0, 0, 1);
+    row.words.push({ text: 'note', bbox: { x0: -200, y0: 0, x1: -100, y1: 30 } });
+    expect(detectStructure([at('a', 0, 0, 0), row])[0].rows).toEqual([['a', 'b note']]);
+    // Words of which nothing is left make no table.
+    expect(detectStructure([at(' ', 0, 0, 0)])).toEqual([]);
+  });
+
+  it('looks for no tables where that has been done', () => {
+    const rows = [row(100, ['a', 'b', 'c']), row(160, ['d', 'e', 'f']), row(220, ['g', 'h', 'i'])];
+    expect(detectStructure(rows).map((b) => b.type)).toEqual(['table']);
+    expect(detectStructure(rows, { seekTables: false }).some((b) => b.type === 'table')).toBe(false);
+  });
+
   it('does not make a table from one row, or from rows that do not line up', () => {
     expect(detectStructure([prose(20), row(100, ['a', 'b', 'c']), prose(160)]).some((b) => b.type === 'table')).toBe(false);
     const other = rtlLine(['x', 'y', 'z'], { y: 160, gaps: [500, 100] });

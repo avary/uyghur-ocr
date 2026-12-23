@@ -26,6 +26,7 @@ import { boundingBox, hasGeometry } from './geometry';
  * @property {number} confidence
  * @property {import('./geometry').Box} bbox
  * @property {boolean} edited
+ * @property {import('./types').OcrCell} [cell]  if it stands in a table
  *
  * @typedef {object} DocLine
  * @property {string} id
@@ -54,6 +55,7 @@ export function fromResult(result) {
       confidence: word.confidence ?? 0,
       bbox: word.bbox ?? { x0: 0, y0: 0, x1: 0, y1: 0 },
       edited: false,
+      ...(word.cell && { cell: word.cell }),
     }));
 
     return {
@@ -270,7 +272,8 @@ function areaOf(box) {
  *   - Same number of lines, same number of words in a line: word by word.
  *   - Same number of lines, different word count: the line's text replaces the
  *     line as a single span over the line box. Search still lands on the right
- *     line; it just cannot land on the right word.
+ *     line; it just cannot land on the right word. In a table there is one such
+ *     span for each cell.
  *   - Same total number of words, lines re-broken: word by word in order.
  *   - Anything else: the recognised words stand. Wrong placement is worse than
  *     slightly stale text.
@@ -293,14 +296,15 @@ export function alignText(doc, text) {
       if (tokens.length === line.words.length) {
         replaced.set(line.id, line.words.map((word, i) => withWordText(word, tokens[i])));
       } else {
-        replaced.set(line.id, [{
-          id: `${line.id}-span`,
-          text: textLines[index],
-          originalText: line.words.map((w) => w.originalText).join(' '),
+        replaced.set(line.id, wordsByCell(line, tokens).map(({ cell, words, text: own }, i) => ({
+          id: `${line.id}-span${i || ''}`,
+          text: own,
+          originalText: words.map((w) => w.originalText).join(' '),
           confidence: line.confidence,
-          bbox: line.bbox,
-          edited: true,
-        }]);
+          bbox: cell ? boundingBox(words.map((w) => w.bbox)) : line.bbox,
+          edited: own !== words.map((w) => w.originalText).join(' '),
+          ...(cell && { cell }),
+        })));
       }
     });
     return {
@@ -317,6 +321,36 @@ export function alignText(doc, text) {
   }
 
   return doc;
+}
+
+/**
+ * Which of the new words of a line stand in which cell of a table? Those before and
+ * after the change are where they were. What is new stands where the old words were,
+ * or, if there were none, in the cell before.
+ * @returns {Array<{cell: object|undefined, words: DocWord[], text: string}>}  one, where there is no table
+ * @private
+ */
+function wordsByCell(line, tokens) {
+  const { words } = line;
+  if (!words.some((word) => word.cell)) return [{ cell: undefined, words, text: tokens.join(' ') }];
+  const same = (i, j) => tokens[i] !== undefined && tokens[i] === words[j]?.text;
+  let start = 0;
+  while (same(start, start)) start += 1;
+  let end = 0;
+  while (end < Math.min(tokens.length, words.length) - start && same(tokens.length - 1 - end, words.length - 1 - end)) end += 1;
+  const place = words.length - end > start ? start : Math.max(0, start - 1);
+
+  const cells = [];
+  words.forEach((word, i) => {
+    const last = cells[cells.length - 1];
+    const isSame = last && last.cell?.row === word.cell?.row && last.cell?.column === word.cell?.column;
+    const cell = isSame ? last : { cell: word.cell, words: [], tokens: [] };
+    if (!isSame) cells.push(cell);
+    cell.words.push(word);
+    if (i < start || i >= words.length - end) cell.tokens.push(word.text);
+    if (i === place) cell.tokens.push(...tokens.slice(start, tokens.length - end));
+  });
+  return cells.filter((one) => one.tokens.length).map(({ cell, words: own, tokens: some }) => ({ cell, words: own, text: some.join(' ') }));
 }
 
 /**

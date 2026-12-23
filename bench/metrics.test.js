@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { alignWords, canonical, cer, levenshtein, scoreSuggestions, sumStats, wer } from './metrics';
+import { alignWords, canonical, cer, comparedWords, levenshtein, scoreSuggestions, sumStats, wer } from './metrics';
 
 describe('levenshtein', () => {
   it('counts unit edits on strings and arrays', () => {
     expect(levenshtein('kitten', 'sitting')).toBe(3);
     expect(levenshtein('', 'abc')).toBe(3);
     expect(levenshtein(['a', 'b'], ['a', 'b'])).toBe(0);
+  });
+});
+
+describe('comparedWords', () => {
+  it('leaves out what differs between tools without being wrong', () => {
+    expect(comparedWords('«ئۇيغۇر» تىلى، ك-ى!')).toEqual(['ئۇيغۇر', 'تىلى', 'ك', 'ى']);
+    expect(comparedWords('کىـــتاب\u200c ھەمىشە')).toEqual(comparedWords('كىتاب ہەمىشە'));
+    expect(comparedWords(' \n ')).toEqual([]);
+  });
+
+  it('keeps what makes a word another word', () => {
+    expect(comparedWords('ئۇ')).not.toEqual(comparedWords('ئۈ'));
+    expect(comparedWords('ياخشى كۈن')).not.toEqual(comparedWords('ياخشىكۈن'));
+    expect(comparedWords('12')).not.toEqual(comparedWords('21'));
   });
 });
 

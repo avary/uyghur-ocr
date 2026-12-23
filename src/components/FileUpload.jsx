@@ -5,7 +5,7 @@ import { T } from '../i18n/language';
 
 /** What can be opened: images and PDFs (by type, or by name when the type is missing). */
 function isAccepted(file) {
-  return file.type.startsWith('image/') || file.type === 'application/pdf' || /\.(png|jpe?g|webp|pdf)$/i.test(file.name);
+  return file.type.startsWith('image/') || file.type === 'application/pdf' || /\.(png|jpe?g|webp|tiff?|pdf)$/i.test(file.name);
 }
 
 export function FileUpload({ onChange, darkMode = false, onCameraClick }) {
@@ -51,7 +51,7 @@ export function FileUpload({ onChange, darkMode = false, onCameraClick }) {
           ref={fileInputRef}
           id="file-upload-handle"
           type="file"
-          accept="image/*,application/pdf"
+          accept="image/*,.tif,.tiff,application/pdf"
           multiple
           onChange={(e) => handleFileChange(Array.from(e.target.files || []))}
           className="hidden"
@@ -70,7 +70,7 @@ export function FileUpload({ onChange, darkMode = false, onCameraClick }) {
             "relative z-20 mt-2 font-sans text-sm",
             darkMode ? "text-neutral-400" : "text-neutral-600"
           )}>
-            <T v={{ ug: 'PNG، JPG، WebP، PDF • كۆپ بەت • Ctrl+V بىلەن چاپلاش', en: 'PNG, JPG, WebP, PDF • multiple pages • Ctrl+V to paste' }} />
+            <T v={{ ug: 'PNG، JPG، WebP، TIFF، PDF • كۆپ بەت • Ctrl+V بىلەن چاپلاش', en: 'PNG, JPG, WebP, TIFF, PDF • multiple pages • Ctrl+V to paste' }} />
           </p>
           <div className="relative mx-auto mt-8 w-full max-w-xl">
             {files.length > 0 &&

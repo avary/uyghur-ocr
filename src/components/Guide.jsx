@@ -78,7 +78,7 @@ const SECTIONS = [
     en: 'Image Tools',
     items: [
       { icon: Crop, ug: '«بەتنى تۈزلەش»: يانتۇ تارتىلغان بەتنى تېپىپ، قىرلىرىنى كېسىپ تۈز قىلىدۇ. تېلېفون سۈرىتى ئۈچۈن ئەڭ مۇھىم. ئۇ ئاپتوماتىك ئوچۇق.', en: 'Straighten page finds a page photographed at an angle, crops it and flattens it. It matters most for phone photos, and is on by default.' },
-      { ug: 'تونۇشتىن بۇرۇن رەسىم تازىلىنىدۇ، قىيسىقلىقى توغرىلىنىدۇ. «ئاپتوماتىك» كۆپىنچە ياخشى؛ نەتىجە ناچار بولسا «سكانېر»، «سۈرەت» ياكى «ئېكران» نى سىناپ بېقىڭ.', en: 'Before reading, the image is cleaned and deskewed. Auto is usually best; if a page reads badly, try Scan, Photo or Screen.' },
+      { ug: 'ئۇيغۇرچە ئۈچۈن «ئاپتوماتىك» ھالىتىدە قالدۇرۇڭ: يېڭى ئوقۇغۇچ رەسىمنى ئۆز پېتى ئوقۇيدۇ. «سكانېر»، «سۈرەت» ۋە «ئېكران» رەسىمنى ئاۋۋال تازىلاپ، كونا ماتور بىلەن ئوقۇيدۇ؛ ئۇلار باشقا تىللاردا پايدىلىق.', en: 'Keep Auto for Uyghur: the new reader takes the picture as it is. Scan, Photo and Screen clean the picture first and read it with the older engine; they help with other languages.' },
       { icon: SpellCheck, ug: '«ئاپتوماتىك تۈزىتىش»: ئوقۇغاندىن كېيىن، خاتا ئوقۇلغان ھەرپلەرنى ئۇيغۇرچە سۆز تىزىملىكى بىلەن تۈزىتىدۇ. تۈزىتىلگەن سۆزلەر «خاتا سۆزلەر» دا يېشىل كۆرۈنىدۇ؛ چېكىپ ئەسلىنى كۆرۈپ، قايتۇرالايسىز. ھازىرچە كۆڭۈلدىكى ھالىتى تاقاق.', en: 'Fix OCR slips automatically: after reading, fixes misread letters with a Uyghur word list. Corrected words show in green under Flagged words; click one to see the original and undo it. Off by default for now.' },
       { ug: 'يورۇقلۇق، سېلىشتۇرما ۋە ئايلاندۇرۇشنى قولدا تەڭشىگىلى بولىدۇ. «تونۇش قورالى كۆرىدىغىنى» دا تازىلانغان رەسىمنى كۆرەلەيسىز.', en: 'Brightness, contrast and rotation can be set by hand. “What the OCR engine sees” shows the cleaned image.' },
     ],
@@ -92,7 +92,7 @@ const SECTIONS = [
       { ug: 'تونۇش پۈتۈنلەي ئۈسكۈنىڭىزدە بولىدۇ: رەسىم ھېچقاياققا يوللانمايدۇ.', en: 'Recognition runs on your device: your image is not uploaded anywhere.' },
       { ug: 'ئۇيغۇرچە، ئەرەبچە، ئىنگلىزچە ۋە باشقا تىللارنى تونۇيدۇ. ئاۋۋال تېكىستنىڭ تىلىنى تاللاڭ.', en: 'Reads Uyghur, Arabic, English and more. Choose the language of the text first.' },
       { icon: Crop, ug: '«بىر قىسمىنى تاللاش»: بەتنىڭ پەقەت بىر بۆلىكىنى ئوقۇماقچى بولسىڭىز، ئۇنى بەت ئۈستىدە سىزىپ تاللاڭ.', en: 'Select an area to read: drag on the page to read only one part of it, such as a column or a caption.' },
-      { ug: 'ئۆتكۈزۈۋېتىلگەن قۇرلار، شېئىر نومۇرلىرى ۋە ماۋزۇلار قايتا ئوقۇلىدۇ.', en: 'Lines the first pass skipped, verse numbers and headings are read again automatically.' },
+      { ug: 'ئىستونلار، جەدۋەللەر، گېزىت بەتلىرى ۋە كىتابتىن تارتىلغان سۈرەتلەرمۇ ئوقۇلىدۇ. ھەر بىر ئۇيغۇرچە بەت ئىككى قېتىم ئوقۇلىدۇ: ئىككىنچى قېتىمدا شۇ بەتنىڭ خەت نۇسخىسى ئېتىبارغا ئېلىنىدۇ.', en: 'Columns, tables, newspaper pages and photos of open books are read, too. Every Uyghur page is read twice: the second time with what the first showed about its typeface.' },
     ],
   },
   {

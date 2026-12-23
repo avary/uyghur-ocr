@@ -4,7 +4,7 @@ The accuracy figures in the README come from synthetic pages: Wikipedia
 sentences rendered in one font. Real books, newspapers and phone photos are
 harder, and we do not yet know by how much. This guide turns real pages,
 corrected by hand in the app, into a benchmark that measures it. The same
-pages are also the training data for a better Uyghur model later.
+pages are also the training data for a better [line reader](../training/line-reader/) later.
 
 ## 1. Choose the pages
 
@@ -74,7 +74,8 @@ from another keyboard, text that does not fit its image), and copies the rest to
 
 ```sh
 npm run bench -- --gt-dir dataset/real/test
-npm run bench -- --gt-dir dataset/real/test --stock   # Tesseract's own model
+npm run bench -- --gt-dir dataset/real/test --reader tesseract   # the app's second reader
+npm run bench -- --gt-dir dataset/real/test --stock              # Tesseract's own model
 ```
 
 `CHROMIUM_PATH=/path/to/chromium` is needed only when Playwright's own

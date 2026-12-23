@@ -8,12 +8,13 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 ## Features
 
-- **Images and PDFs.** Drop in photos, scans or multi-page PDFs, or share them to the installed app from other apps on your phone.
-- **Image clean-up before recognition.** Straightens tilted pages and keeps pale text on coloured paper.
-- **Layout-aware recognition** with [Tesseract](https://github.com/tesseract-ocr/tesseract)'s Uyghur model.
-  - Modes for full pages, newspaper columns, single blocks, lines, words and scattered text.
-  - Re-reads lines Tesseract skips.
-  - Detects headings, paragraphs and tables.
+- **Images and PDFs.** Drop in photos, scans (TIFF as well) or multi-page PDFs, or share them to the installed app from other apps on your phone.
+- **A reader made for printed Uyghur.** It finds the lines of a page, reads each one with a small network that was taught Uyghur, and weighs what it sees against Uyghur spelling and a 60,000-word list. [Compared with the other free Uyghur OCR tools](docs/ocr-comparison.md) it makes the fewest mistakes, most of all on scans and phone photos.
+  - Looks at every page twice: the words it got right the first time show how this typeface sets its spaces, and which letters look alike in it.
+  - Follows newspaper columns, headlines and leaning lines, and turns pages that lie on their side.
+  - Detects headings and paragraphs, and gives tables back as tables in Word and Markdown.
+  - Runs on your device: about 10 MB to download the first time, then it works offline.
+- **A second reader** for everything else: [Tesseract](https://github.com/tesseract-ocr/tesseract), for the other languages, for hand-chosen clean-ups and layouts, and wherever the first cannot run.
 - **Uyghur correction engine.** Flags likely OCR errors and suggests fixes using:
   - a 60,000-word lexicon built from Uyghur Wikipedia;
   - Uyghur morphology (suffixes, vowel harmony, verb forms);
@@ -41,21 +42,36 @@ Free, open-source OCR for printed Uyghur in Arabic script. It turns photos, scan
 
 ## Accuracy
 
-`bench/` measures recognition and correction on synthetic pages rendered from held-out Uyghur Wikipedia sentences. Each page is cleaned and read as in the app. These are the current results on 20 pages:
+Words read wrongly, on the same pictures for every tool ([all results, and how they were measured](docs/ocr-comparison.md)):
 
-| Page condition | Character error rate | Word error rate | Errors caught | Correct fix in top suggestion |
+| | This project | [Pütük OCR](https://ocr.kenjisoft.com) | [UKIJ OCR](https://ukij.org/tools/ocr/public/) | Tesseract's own Uyghur model |
 |---|---|---|---|---|
-| Clean | 0.4% | 1.3% | 93% | 43% |
-| Degraded (blur, tilt, JPEG) | 1.3% | 3.3% | 55% | 32% |
-| Half in shadow | 1.0% | 2.1% | 70% | 50% |
-| Faded ink on grey paper | 0.5% | 1.7% | 78% | 61% |
-| Photographed at an angle on a table | 1.2% | 3.0% | 70% | 46% |
+| Clean page | **1.4%** | 4.2% | 14.1% | 19.5% |
+| Office scan | **2.9%** | 25.0% | 30.3% | 38.1% |
+| Phone photo | **2.4%** | 27.1% | 50.0% | 56.4% |
+| Old, worn print | **3.4%** | 21.7% | 40.1% | 45.4% |
+| Photo of an open book | **0.3%** | 24.9% | 27.5% | 32.3% |
+| Newspaper sheet, five columns | **0.4%** | 91.5% | 77.1% | 75.5% |
+| Decorative typefaces, for titles and covers | **17.3%** | 47.5% | 84.8% | 77.1% |
+| Everyday papers: invoice, timetable, school book | **3.6%** | 40.8% | 48.3% | 52.2% |
+| Photo of a word on a sign | **6%** | over 100% | over 100% | 100% |
 
-With Tesseract's own Uyghur model alone, 7.3% of the words on clean pages were wrong. So few words are wrong now (14 to 38 per row) that the last two columns are rough.
+Measured on 22 and 23 December 2026, on pictures no tool had read before. Our reader has had more lessons since the first of them, and gets fewer words wrong on those now: of the words in decorative typefaces 9% instead of 17%. A word with one wrong letter is a wrong word; over 100% means that a tool wrote more words than there are. On the newspaper the tools with Tesseract read most of the words, but across the columns.
 
-Uyghur is read with our own model: [gheyret's `ukij` model](https://github.com/gheyret/UyghurOCR) (MIT), trained further on more typefaces, Kufi headings and numbers. Thank you, gheyret! How it was made: [training/](training/). Synthetic single-font pages are easier than real book scans. Treat these numbers as a regression baseline, not a claim about real books. Methods and the full tables are in [bench/README.md](bench/README.md). To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
+One photo of a book, four tools. Words read wrongly or left out are red:
 
-Known weak spots: old books with broken ink, where on imitation pages about half the words are still wrong, and pages with a few lines of very large, sharp type.
+![The same photo of a book page four times. Words read wrongly or left out are marked red: 2 of 166 with this project, 37 with Pütük OCR, 69 with UKIJ OCR, 63 with Tesseract's own model.](docs/images/one-photo-four-tools.jpg)
+
+The fonts are ones our reader never learned from, and so are the sentences. But except for the signs these pages were made and damaged on a computer: treat the numbers as a comparison, not as a promise for your book. Real scanned pages are still to be measured, and [you can help with one](CONTRIBUTING.md).
+
+Two readers are at work, each built on somebody's gift:
+
+- The line reader is PaddleOCR's small reader for Arabic script (Apache-2.0), taught Uyghur with computer-made lines and [real photos of signs](https://huggingface.co/datasets/anke01/Uyghur_OCR_SUST_RUST) (MIT). How: [training/line-reader/](training/line-reader/).
+- The second is [gheyret's `ukij` model](https://github.com/gheyret/UyghurOCR) for Tesseract (MIT), trained further on more typefaces, Kufi headings and numbers. Thank you, gheyret! How: [training/](training/).
+
+A smaller benchmark, [bench/](bench/README.md), runs with one command (`npm run bench`) and also measures the correction engine. To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
+
+Known weak spots: decorative lettering, very small print, and Chinese or Cyrillic letters inside a Uyghur text. It was not made for handwriting.
 
 ## Open data
 
@@ -65,7 +81,7 @@ Known weak spots: old books with broken ink, where on imitation pages about half
 | Held-out test sentences | `bench/corpus/` | CC BY-SA 4.0 |
 | Test set: 792 line images with exact text, tesstrain layout | `npm run dataset` builds the ZIP | CC BY-SA 4.0 |
 
-The test set is synthetic and meant for comparing OCR engines, not for training. Ground truth from real scanned pages, and a model trained on it, do not exist yet: they are the next goals in the [roadmap](ROADMAP.md).
+The test set is synthetic and meant for comparing OCR engines, not for training. Exact text for real scanned pages, and a model that has learned from it, do not exist yet: they are the next goals in the [roadmap](ROADMAP.md).
 
 ## Run it locally
 
@@ -81,7 +97,7 @@ npm run dev        # http://localhost:5173
 | `npm run build` | Production build in `dist/` |
 | `npm test` | Unit tests (Vitest) |
 | `npm run lint` | ESLint |
-| `npm run bench` | Accuracy benchmark (needs Chromium; see `bench/README.md`) |
+| `npm run bench` | Accuracy benchmark (needs Chromium; see `bench/README.md`). `bench/compare/` compares tools |
 | `npm run add:pages` | Check a corrected book and add it to `dataset/real/` |
 | `npm run dataset` | Build the open test set (needs Chromium) |
 | `npm run build:lexicon` | Rebuild the word list from a Uyghur Wikipedia dump |
@@ -100,13 +116,15 @@ Configuration is optional and described in [.env.example](.env.example):
 | `src/pages/` | The two pages: the landing page (`/`) and the OCR tool (`/ocr`, loaded on demand so the landing page stays light) |
 | `src/content/landing.js` | All landing-page text (Uyghur and English) and each page's search title and description |
 | `src/preprocess/` | Page cleaning, run off the main thread: finding and straightening the page, removing shadows, contrast, size |
-| `src/ocr/` | Tesseract engine wrapper, layout and structure detection, skipped-line recovery |
+| `src/ocr/neural/` | The line reader: finding and cutting out lines, reading them, search with spelling, what a page shows about its typeface, reading order, tables |
+| `src/ocr/` | The way back to Tesseract, layout and structure detection, skipped-line recovery |
 | `src/correction/` | The app's spell-checking setup: the engine (tokeniser, lexicon, morphology, OCR-confusion model, suggestion ranking) is the published [`@uyghurcommunity/spell`](https://github.com/UyghurCommunity/uyghur-spell) package, plus the personal dictionary and the opt-in correction recorder |
 | `src/reading/` | Format for reading: the reading copy built from the OCR text and line boxes |
 | `src/export/` | Text, Markdown, Word, searchable PDF and ground-truth ZIP export |
 | `src/utils/scriptConverter.js` | UEY / ULY / USY conversion |
 | `api/` | Serverless functions: the optional AI fallback and the share target |
-| `bench/` | Accuracy benchmark and held-out test text |
+| `bench/` | Accuracy benchmark, held-out test text, and the comparison with other tools |
+| `training/` | How the two Uyghur readers were taught |
 | `uyghur-corpus/` | Shared Uyghur text corpus: import, clean, de-duplicate and report, then build the word list (Python) |
 
 The app is React and Vite, deployed on Vercel.
@@ -121,6 +139,7 @@ Real pages help most. [CONTRIBUTING.md](CONTRIBUTING.md) says how to share them,
 
 - **Source code:** [MIT](LICENSE).
 - **Word list and benchmark text** (`public/lexicon/`, `bench/corpus/`): derived from Uyghur Wikipedia under CC BY-SA 4.0.
+- **The models** (`public/models/`): Apache-2.0 (PaddleOCR) and MIT (gheyret), see the ATTRIBUTION file there.
 - **Bundled font:** keeps its own terms.
 
 See [NOTICE](NOTICE) for details.

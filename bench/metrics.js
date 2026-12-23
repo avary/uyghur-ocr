@@ -44,6 +44,22 @@ export function wordList(text) {
   return tokenWords(canonical(text)).map((t) => t.text);
 }
 
+const SAME_LETTER = { 'ی': 'ى', 'ک': 'ك', 'ہ': 'ھ', 'ه': 'ھ' };
+
+/**
+ * The words of a text as compared between different OCR tools: without
+ * punctuation, stretched joins and invisible characters, and with one code for
+ * the letters some keyboards give another. The tools have different habits
+ * there, and none of them makes a text wrong.
+ */
+export function comparedWords(text) {
+  return text.normalize('NFKC')
+    .replace(/[\p{Cf}ـ]/gu, '')
+    .replace(/[یکہه]/g, (c) => SAME_LETTER[c])
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/).filter(Boolean);
+}
+
 /** Character error rate: edits per reference character. */
 export function cer(reference, hypothesis) {
   const ref = [...canonical(reference)];

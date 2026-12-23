@@ -237,18 +237,25 @@ export class Corrector {
   /**
    * Correct a whole text.
    * @param {string} text  the OCR text
+   * @param {{doubtful?: string[]|null}} [options]  doubtful: the words the reader
+   *   was not sure of, as it read them. Then only those are changed; any other
+   *   word is at most marked, with the correction as the first suggestion.
    * @returns {{text: string, original: string, changes: Array<{start: number, end: number,
    *   original: string, correction: string|null, suggestions: string[], kind: 'corrected'|'uncertain'}>}}
    *   `start`/`end` are offsets in the returned text; `original` is the text before
    *   normalization and correction, always kept.
    */
-  correctText(text) {
+  correctText(text, { doubtful = null } = {}) {
     const normalized = normalize(text);
+    const open = doubtful && new Set(doubtful.flatMap((word) => tokenize(normalize(word)).map((token) => token.text)));
     const changes = [];
     let out = '';
     for (const token of tokenize(normalized)) {
       if (token.type !== 'word') { out += token.text; continue; }
-      const decision = this.decide(token.text);
+      let decision = this.decide(token.text);
+      if (decision.action === 'correct' && open && !open.has(token.text)) {
+        decision = { action: 'uncertain', suggestions: [decision.correction, ...decision.suggestions].slice(0, this.rules.maxSuggestions) };
+      }
       const start = out.length;
       if (decision.action === 'correct') {
         out += decision.correction;

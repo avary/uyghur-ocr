@@ -86,6 +86,20 @@ describe('buildSearchablePdf', () => {
     expect(ops).toMatch(/1 0 0 1 0 80 Tm/);
   });
 
+  it('gives years, times and Latin words inside Uyghur text back as they were typed', async () => {
+    const line = '1958-يىلى 12-ئاينىڭ 5-كۈنى سائەت 9:30دا NASAنىڭ \u200e0991-2555513 نومۇرى';
+    let x = 1900;
+    const words = line.split(' ').map((text) => {
+      const box = { x0: x - 14 * text.length, x1: x, y0: 100, y1: 140 };
+      x = box.x0 - 12;
+      return { text, bbox: box };
+    });
+    const [page] = await extractText(buildSearchablePdf([{ image: { ...image, width: 2000, height: 300 }, words }]));
+    // The mark for the direction has no picture on the page, so it is not in the text layer.
+    for (const word of line.replace('\u200e', '').split(' ')) expect(page).toContain(word);
+    expect(page.replace(/\s/g, '')).toBe(line.replace(/[\s\u200e]/g, ''));
+  });
+
   it('refuses an empty document', () => {
     expect(() => buildSearchablePdf([])).toThrow();
   });
@@ -133,6 +147,22 @@ describe('alignText', () => {
     const aligned = alignText(doc, 'ئۇيغۇر تىلى ۋە ئەدەبىياتى\nكىتاب');
     expect(aligned.lines[0].words).toHaveLength(1);
     expect(aligned.lines[0].words[0].bbox).toEqual(doc.lines[0].bbox);
+  });
+
+  it('keeps the cells of a table apart when words are added or taken away', () => {
+    const result = ocrResult();
+    const at = (text, column, i) => ({ text, confidence: 90, bbox: { x0: 800 - 100 * i, y0: 100, x1: 880 - 100 * i, y1: 160 }, cell: { table: 0, row: 0, column } });
+    result.lines[0].words = [at('شەھەر', 0, 0), at('ئۈرۈمچى', 0, 1), at('نوپۇس', 1, 2), at('3', 1, 3), at('يىل', 2, 4)];
+    const cells = (text) => alignText(fromResult(result), `${text}\nكىتاب`).lines[0].words.map((w) => [w.cell.column, w.text]);
+    expect(cells('شەھەر ئۈرۈمچى نوپۇسى 3 يىل')).toEqual([[0, 'شەھەر'], [0, 'ئۈرۈمچى'], [1, 'نوپۇسى'], [1, '3'], [2, 'يىل']]);
+    expect(cells('شەھەر ئۈرۈمچى نوپۇس 3 مىليون يىل')).toEqual([[0, 'شەھەر ئۈرۈمچى'], [1, 'نوپۇس 3 مىليون'], [2, 'يىل']]);
+    expect(cells('شەھەر نوپۇس 3 يىل')).toEqual([[0, 'شەھەر'], [1, 'نوپۇس 3'], [2, 'يىل']]);
+    expect(cells('شەھەر ئۈرۈمچى يىل')).toEqual([[0, 'شەھەر ئۈرۈمچى'], [2, 'يىل']]);
+    expect(cells('شەھەر ئۈرۈمچى نوپۇس 3 يىل 2020')).toEqual([[0, 'شەھەر ئۈرۈمچى'], [1, 'نوپۇس 3'], [2, 'يىل 2020']]);
+    // Each span lies over its own cell.
+    const [, second] = alignText(fromResult(result), 'شەھەر ئۈرۈمچى نوپۇس يىل\nكىتاب').lines[0].words;
+    expect(second.bbox).toEqual({ x0: 500, y0: 100, x1: 680, y1: 160 });
+    expect(second.edited).toBe(true);
   });
 
   it('realigns re-broken lines word by word', () => {

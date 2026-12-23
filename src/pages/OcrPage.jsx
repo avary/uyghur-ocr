@@ -19,7 +19,7 @@ import { T, useT, useLanguage } from '@/i18n/language';
 import { useGlide } from '@/components/ui/useGlide';
 import { DialogPanel } from '@/components/ui/useDialogFocus';
 import { convertScript, scriptOf } from '../utils/scriptConverter';
-import { preprocessImage, downscaleToDataUrl, PRESETS } from '../preprocess';
+import { preprocessImage, downscaleToDataUrl, LINE_READER_PRESET, PRESETS } from '../preprocess';
 import { betterResult, letterCount, MIN_LETTERS, needsOriginalFallback } from '../ocr/fallback';
 import {
   recognize, terminateWorker, SEGMENTATION_MODES, setWorkerPoolSize, getWorkerPoolSize, warmUpWorker,
@@ -33,6 +33,7 @@ import {
 } from '../ai';
 import { userDictionary, getLexicon } from '../correction';
 import { openPdf, isPdfFile } from '../pdf/render';
+import { isTiffFile, readTiff } from '../utils/tiff';
 import { downloadBlob, joinPagesForText } from '../export/bytes';
 import { directionFor } from '../ocr/layout';
 import {
@@ -61,7 +62,8 @@ import { createProgressTracker } from '../ocr/progress';
 import { rotateDataUrl, normalizeAngle } from '../utils/rotateImage';
 import { cropDataUrl, isWholeImage } from '../utils/cropImage';
 import RegionSelector from '../components/RegionSelector';
-import { unsureSpans, UNSURE_BELOW } from '../ocr/unsure';
+import { doubtfulWords, unsureBelow, unsureSpans } from '../ocr/unsure';
+import { canReadWithNetworks, readWithNetworks, stopReaders, warmReader } from '../ocr/neural';
 import { ocrPage as ocrPageCopy } from '../content/landing';
 
 // Parts needed only after a click (or while reading) load on demand, and are
@@ -372,7 +374,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
   }, [compareSource, compareRotation]);
 
   // Words the engine read with low confidence, found in the current text.
-  // Only for Tesseract results, which carry a confidence per word.
+  // Not for text from the AI, which has no confidence per word.
   const unsure = useMemo(
     () => (ocrResult?.lines?.length && !aiResult ? unsureSpans(text, ocrResult) : []),
     [text, ocrResult, aiResult],
@@ -659,9 +661,10 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
     return () => { cancelled = true; };
   }, []);
 
-  // Release the OCR worker and any open PDFs when the app goes away.
+  // Release the OCR workers and any open PDFs when the app goes away.
   useEffect(() => () => {
     terminateWorker();
+    stopReaders();
     openPdfsRef.current.forEach((pdf) => pdf.close().catch(() => {}));
   }, []);
 
@@ -747,22 +750,24 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
     setImageAdjustments({ brightness: 100, contrast: 100, rotation: 0 });
   };
 
+  /**
+   * On a phone, a smaller copy of the picture: a photo there can fill its memory.
+   * Small print needs the size: with 1400 pixels a photographed newspaper sheet
+   * had twice as many wrong words as with 1800 or more.
+   */
+  const fitForDevice = async (dataUrl) => {
+    if (!isMobile()) return dataUrl;
+    try {
+      return await downscaleToDataUrl(dataUrl, 2000, 0.85);
+    } catch (err) {
+      console.warn('Downscale failed, using original:', err);
+      return dataUrl;
+    }
+  };
+
   const readImageFile = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = async (e) => {
-      let imageData = e.target.result;
-      // Compress on mobile to avoid running the WASM heap out of memory.
-      // The preprocessing pipeline upscales again where the text is too small,
-      // so this costs little in accuracy.
-      if (isMobile()) {
-        try {
-          imageData = await downscaleToDataUrl(imageData, 1400, 0.8);
-        } catch (err) {
-          console.warn('Downscale failed, using original:', err);
-        }
-      }
-      resolve(imageData);
-    };
+    reader.onload = (e) => resolve(fitForDevice(e.target.result));
     reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
     reader.readAsDataURL(file);
   });
@@ -772,11 +777,13 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
    * contributes one page per sheet. PDF pages render lazily.
    */
   const processFiles = async (fileList) => {
-    const files = Array.from(fileList ?? []).filter((f) => f && (f.type.startsWith('image/') || isPdfFile(f)));
+    const files = Array.from(fileList ?? []).filter((f) => f && (f.type.startsWith('image/') || isPdfFile(f) || isTiffFile(f)));
     if (!files.length) return;
 
     resetDocumentState();
     setIsLoadingInput(true);
+    // These pages will be read in a moment: load what that takes meanwhile.
+    warmReader({ language, cleanup: preprocessPreset });
 
     try {
       const loaded = [];
@@ -795,6 +802,12 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
             });
             loaded.push(created);
             thumbJobs.push({ id: created.id, run: () => pdf.renderThumbnail(n) });
+          }
+        } else if (isTiffFile(file)) {
+          const pictures = await readTiff(file);
+          for (const [i, picture] of pictures.entries()) {
+            const data = await fitForDevice(picture);
+            loaded.push(makePage({ name: pictures.length > 1 ? `${file.name} · ${i + 1}` : file.name, image: data, thumb: data }));
           }
         } else {
           const data = await readImageFile(file);
@@ -903,30 +916,14 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
   }, []);
 
   /**
-   * Preprocess and recognise one page, storing everything on that page.
-   * Retries once with a tighter size budget — on mobile the usual failure is
-   * the WASM heap, not the image.
+   * Read a picture with Tesseract: clean it up, read it, and read the original
+   * as well when that left almost nothing. Retries once with a tighter size
+   * budget: on mobile the usual failure is the WASM heap, not the image.
    */
-  const recognizePage = async (index, { onProgress } = {}) => {
-    // One forward-only figure for the whole run (see ocr/progress.js).
-    const tracker = createProgressTracker(onProgress);
-    tracker.report('prepare', 0);
-    const pageImage = await ensurePageImage(index);
-    if (!pageImage) throw new Error('This page has no image to read.');
-    // Part of the page: cut it out first (from the page as turned in Image
-    // Tools, where the box was drawn), and read only that.
-    const region = pagesRef.current[index]?.region;
-    const partial = Boolean(region) && !isWholeImage(region);
-    const turn = normalizeAngle(imageAdjustments.rotation);
-    const source = partial
-      ? await cropDataUrl(turn ? await rotateDataUrl(pageImage, turn) : pageImage, region)
-      : pageImage;
-    const adjustments = partial ? { ...imageAdjustments, rotation: 0 } : imageAdjustments;
-    const areaStep = partial ? [`read the selected area only (${Math.round(region.w * 100)}% × ${Math.round(region.h * 100)}% of the page)`] : [];
-
+  const readWithTesseract = async (source, { adjustments, areaStep, tracker }) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        // 1. Preprocess. This also bakes in the brightness/contrast/rotation the
+        // Preprocess. This also bakes in the brightness/contrast/rotation the
         //    user set — previously those only affected the CSS preview and were
         //    silently dropped before recognition.
         let ocrInput = source;
@@ -959,7 +956,6 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
         }
         tracker.report('prepare', 100);
 
-        // 2. Recognize.
         let result = await recognize(ocrInput, {
           language,
           mode: segmentationMode,
@@ -968,7 +964,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
           preprocessSteps: steps,
         });
 
-        // 3. Safety net: if preprocessing left almost nothing to read, read the
+        // Safety net: if preprocessing left almost nothing to read, read the
         //    original photo as well and keep the better of the two.
         if (info && needsOriginalFallback(result)) {
           const original = await recognize(source, {
@@ -991,32 +987,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
           }
         }
 
-        // 4. Fix OCR slips with the word list, when switched on. The OCR text
-        //    stays in ocrResult and in autocorrect.original.
-        let text = result.text;
-        let autocorrect = null;
-        if (autoCorrect && language === 'uig' && result.text?.trim()) {
-          const fixed = await autocorrectText(result.text);
-          if (fixed) {
-            text = fixed.text;
-            autocorrect = fixed;
-          }
-        }
-
-        const updated = {
-          text,
-          autocorrect,
-          confidence: result.confidence,
-          ocrResult: result,
-          preprocessInfo: info,
-          aiResult: null,
-          doc: null,
-        };
-        patchPage(index, updated);
-        // A fresh recognition starts the page's edit history over.
-        const pageId = pagesRef.current[index]?.id;
-        if (pageId) setEditHistory((prev) => ({ ...prev, [pageId]: undefined }));
-        return { ...pagesRef.current[index], ...updated };
+        return { result, info };
       } catch (error) {
         console.error('OCR Error:', error);
         if (attempt === 0) {
@@ -1029,7 +1000,67 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
         throw error;
       }
     }
-    return null;
+  };
+
+  /** Read one page, storing everything on that page. */
+  const recognizePage = async (index, { onProgress } = {}) => {
+    // One forward-only figure for the whole run (see ocr/progress.js).
+    const tracker = createProgressTracker(onProgress);
+    tracker.report('prepare', 0);
+    const pageImage = await ensurePageImage(index);
+    if (!pageImage) throw new Error('This page has no image to read.');
+    // Part of the page: cut it out first (from the page as turned in Image
+    // Tools, where the box was drawn), and read only that.
+    const region = pagesRef.current[index]?.region;
+    const partial = Boolean(region) && !isWholeImage(region);
+    const turn = normalizeAngle(imageAdjustments.rotation);
+    const source = partial
+      ? await cropDataUrl(turn ? await rotateDataUrl(pageImage, turn) : pageImage, region)
+      : pageImage;
+    const adjustments = partial ? { ...imageAdjustments, rotation: 0 } : imageAdjustments;
+    const areaStep = partial ? [`read the selected area only (${Math.round(region.w * 100)}% × ${Math.round(region.h * 100)}% of the page)`] : [];
+
+    // 1. The line reader, for Uyghur: two small networks that find the lines
+    //    and read them (see ocr/neural). Null when it cannot read this page.
+    // 2. Else Tesseract, on a cleaned-up copy of the picture.
+    const { result, info } = await readWithNetworks(source, {
+      language,
+      mode: segmentationMode,
+      cleanup: preprocessPreset,
+      adjustments,
+      straighten: straightenPage,
+      mobile: isMobile(),
+      steps: areaStep,
+      onProgress: (percent, phase) => tracker.report(phase, percent),
+    }) ?? await readWithTesseract(source, { adjustments, areaStep, tracker });
+
+    // 3. Fix OCR slips with the word list, when switched on: after the line
+    //    reader, only words it was not sure of. The OCR text stays in
+    //    ocrResult and in autocorrect.original.
+    let text = result.text;
+    let autocorrect = null;
+    if (autoCorrect && language === 'uig' && result.text?.trim()) {
+      const fixed = await autocorrectText(result.text, { doubtful: doubtfulWords(result) });
+      if (fixed) {
+        text = fixed.text;
+        autocorrect = fixed;
+      }
+    }
+
+    const updated = {
+      text,
+      autocorrect,
+      confidence: result.confidence,
+      ocrResult: result,
+      preprocessInfo: info,
+      aiResult: null,
+      doc: null,
+    };
+    patchPage(index, updated);
+    // A fresh recognition starts the page's edit history over.
+    const pageId = pagesRef.current[index]?.id;
+    if (pageId) setEditHistory((prev) => ({ ...prev, [pageId]: undefined }));
+    return { ...pagesRef.current[index], ...updated };
   };
 
   // Process the page on screen.
@@ -1129,9 +1160,10 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
     setProgress(0);
     setProgressPhase('prepare');
     try {
-      // One worker first, so the language model is downloaded (and cached)
-      // once; the other workers then start from the cache.
-      if (lanes > 1) {
+      // One Tesseract worker first, so the language model is downloaded (and
+      // cached) once; the other workers then start from the cache. The line
+      // reader sees to that itself.
+      if (lanes > 1 && !canReadWithNetworks({ language, cleanup: preprocessPreset })) {
         setProgressPhase('load');
         await warmUpWorker(language, (_value, phase) => setProgressPhase(phase === 'load' ? 'load' : lastPhase));
       }
@@ -1215,7 +1247,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
 
     try {
       // Send the preprocessed image where we have one — it is the same image
-      // Tesseract saw, deskewed and cleaned, which helps the vision model too.
+      // the reader saw, cleaned if that helped it, which helps the vision model too.
       const source = preprocessInfo?.dataUrl ?? image;
 
       const result = await transcribeWithVisionModel({ image: source, language });
@@ -1563,7 +1595,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                   type="file"
                   ref={fileInputRef}
                   onChange={handleImageUpload}
-                  accept="image/*,application/pdf"
+                  accept="image/*,.tif,.tiff,application/pdf"
                   multiple
                   className="hidden"
                 />
@@ -1669,7 +1701,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                     <div>
                       <label className={`text-sm ${textMutedClass} flex items-center gap-2 mb-2`}>
                         <Wand2 className="w-4 h-4" /> <T v={ui.enhance} />
-                        <T v={presetHints[preprocessPreset]} className="text-xs" />
+                        <T v={language === 'uig' && preprocessPreset === 'auto' ? presetHints.lines : presetHints[preprocessPreset]} className="text-xs" />
                       </label>
                       <div className="flex flex-wrap gap-2">
                         {PRESETS.map((preset) => (
@@ -1839,6 +1871,19 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                   processingIndex={batch ? batch.active : (isProcessing ? activePage : null)}
                 />
   );
+  /** One picture, and nothing to read in it: say so, rather than just showing the button again. */
+  const noTextNote = !isMultiPage && !isProcessing && page?.outcome === 'empty' && !text && (
+    <p
+      role="status"
+      data-testid="no-text"
+      className={`rounded-xl border px-4 py-3 flex items-start gap-3 text-sm ${
+        darkMode ? 'bg-amber-500/10 border-amber-500/30 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-900'
+      }`}
+    >
+      <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+      <T v={ui.noText} />
+    </p>
+  );
   const batchSummaryBox = batchSummary && (batchSummary.empty.length > 0 || batchSummary.failed.length > 0) && (
                   <div
                     role="alert"
@@ -1984,7 +2029,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                     <div className="flex items-center justify-between gap-3 flex-wrap">
                       <span className="flex items-center gap-2">
                         <Wand2 className="w-3.5 h-3.5 text-indigo-400" />
-                        <T v={ui.enhancedAs} /> <strong className="font-semibold"><T v={presetNames[preprocessInfo.preset] ?? preprocessInfo.preset} /></strong>
+                        <T v={preprocessInfo.preset === LINE_READER_PRESET ? ui.readBy : ui.enhancedAs} /> <strong className="font-semibold"><T v={presetNames[preprocessInfo.preset] ?? preprocessInfo.preset} /></strong>
                         {preprocessInfo.straightened && (
                           <span data-testid="straightened-note"> · <T v={straightenCopy.done} /></span>
                         )}
@@ -1997,7 +2042,8 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                             : { ug: '{n} ئىستون، سولدىن ئوڭغا ئوقۇلدى', en: '{n} columns, read left to right' }), { n: ocrResult.columns })}</>
                         )}
                       </span>
-                      <button
+                      {/* Nothing to compare when the original was read as it is. */}
+                      {preprocessInfo.steps.length > 0 && <button
                         onClick={() => setShowPreprocessedPreview(!showPreprocessedPreview)}
                         className={`min-h-9 sm:min-h-0 px-2.5 py-1 rounded-lg transition-all ${
                           showPreprocessedPreview
@@ -2006,9 +2052,9 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                         }`}
                       >
                         <T v={showPreprocessedPreview ? ui.showOriginal : ui.showProcessed} />
-                      </button>
+                      </button>}
                     </div>
-                    <details className="mt-2">
+                    {preprocessInfo.steps.length > 0 && <details className="mt-2">
                       <summary className="cursor-pointer hover:underline">
                         <T v={{ ug: fill(ui.stepsApplied.ug, { n: preprocessInfo.steps.length }), en: fill(ui.stepsApplied.en, { n: preprocessInfo.steps.length }) }} />
                       </summary>
@@ -2017,7 +2063,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                           <li key={i}>{step}</li>
                         ))}
                       </ul>
-                    </details>
+                    </details>}
                   </div>
                 );
   const processingStatus = (
@@ -2426,6 +2472,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                 {preprocessBox}
                 {/* While reading: the status pill (orb, step, one steady
                     percentage). Otherwise the Extract text button(s). */}
+                {noTextNote}
                 {isProcessing ? processingStatus : processButtons}
               </div>
             )}
@@ -2754,7 +2801,7 @@ export default function OcrPage({ darkMode, isOnline, openGuide, showHistory, se
                           </span>
                         )}
                         {unsure.length > 0 && (
-                          <span className="flex items-center gap-2" title={`Words the engine read with under ${UNSURE_BELOW}% confidence`}>
+                          <span className="flex items-center gap-2" title={`Words the engine read with under ${unsureBelow(ocrResult)}% confidence`}>
                             <span className="w-6 border-b-2 border-dotted border-amber-400" aria-hidden="true" />
                             <span className={`tabular-nums font-semibold ${darkMode ? 'text-amber-300' : 'text-amber-800'}`}>{unsure.length}</span>
                             <T v={flaggedLegend.unsure} />

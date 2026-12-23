@@ -8,6 +8,7 @@ CHROMIUM_PATH=/path/to/chromium npm run bench              # 10 pages, clean + d
 npm run bench -- --pages 30 --lexicon wiki
 npm run bench -- --conditions shadow,faded,table          # poor photos and scans
 npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png + name.gt.txt
+npm run bench -- --reader tesseract                       # the app's second reader
 ```
 
 `CHROMIUM_PATH` is only needed when Playwright's own browser is not installed.
@@ -21,10 +22,11 @@ npm run bench -- --gt-dir path/to/ground-truth-export     # real scans: name.png
   `clean`, `degraded` (blur, reduced contrast, 0.6° rotation, JPEG q55), `shadow`
   (half the page in shadow), `faded` (pale ink on grey paper) or `table`
   (photographed at an angle on a dark table).
-- **Cleaning**: each page goes through the app's own cleaning (`src/preprocess/`)
-  first; `--no-prepare` skips it. Until 2026-12-22 the benchmark always skipped it,
-  which is how the shadow problem below went unnoticed.
-- **OCR**: tesseract.js with the app's model.
+- **OCR**: the app's line reader (`src/ocr/neural/`), on the picture as it is.
+  `--reader tesseract` measures the way the app falls back to: tesseract.js with
+  the app's model, after the app's own page cleaning (`src/preprocess/`;
+  `--no-prepare` skips it. Until 2026-12-22 the benchmark always skipped it, which
+  is how the shadow problem below went unnoticed).
 - **Metrics**: CER/WER with unit-cost Levenshtein after safe normalisation
   (whitespace and line breaks ignored). For the correction engine, OCR words
   are aligned to reference words; *recall* = wrong words flagged, *precision* =
@@ -38,22 +40,39 @@ text so any surprising number can be traced.
 ## Current results
 
 `npm run bench -- --pages 20 --lexicon wiki --conditions clean,degraded,shadow,faded,table`,
-2026-12-22: page cleaning, our model and skipped-line recovery, as in the app.
+2026-12-22, each way as in the app. CER / WER:
 
-| condition | CER | WER | WER with the old cleaning |
-|---|---|---|---|
-| clean | 0.4% | 1.3% | 1.7% |
-| degraded | 1.3% | 3.3% | **1.5%** |
-| shadow | 1.0% | 2.1% | 83.5% |
-| faded | 0.5% | 1.7% | 121.9% |
-| table | 1.2% | 3.0% | 2.4% |
+| condition | line reader | second reader (Tesseract) |
+|---|---|---|
+| clean | 0.1% / 0.3% | 0.4% / 1.3% |
+| degraded | 0.1% / 0.3% | 1.3% / 3.3% |
+| shadow | 0.1% / 0.3% | 1.0% / 2.1% |
+| faded | 0.1% / 0.5% | 0.5% / 1.7% |
+| table | 0.1% / 0.3% | 1.2% / 3.0% |
+
+These pages are easy: one typeface, large print, mild damage. Harder pages, other
+typefaces and other tools are in [docs/ocr-comparison.md](../docs/ocr-comparison.md).
+
+The sections below are about Tesseract, which was the app's only reader until
+2026-12-22 and is now the second one.
+
+### Page cleaning, for Tesseract
+
+The same command with `--reader tesseract`, before and after the page cleaning was
+changed on 2026-12-22 (WER):
+
+| condition | old cleaning | new cleaning |
+|---|---|---|
+| clean | 1.7% | 1.3% |
+| degraded | **1.5%** | 3.3% |
+| shadow | 83.5% | 2.1% |
+| faded | 121.9% | 1.7% |
+| table | 2.4% | 3.0% |
 
 Lightly blurred pages (`degraded`) got worse: 38 wrong words instead of 15, of
 about 1,150. The old cleaning turned every page black and white at double size,
 which helps there and does harm nearly everywhere else. A page photographed in
 perfect light (`table`) is read about as well either way.
-
-### Poor photos and old print
 
 112 imitation pages, made to be harder than the benchmark's: 4 layouts (book, two
 columns, small print, title page) in 4 fonts, each captured in 7 ways. Fonts, text
@@ -76,19 +95,20 @@ whole app in a browser, with its corrections.
 the edge of a shadow was taken for the edge of the page, and the text beyond it cut
 off; shadows were never removed; and the size of the letters was measured far too
 small, so ordinary type was enlarged, which makes it harder to read. These pages are
-computer-made imitations; real photos are still to be measured. Old books remain the
-weak spot. The fonts may not be passed on, so this set is not in the repository.
+computer-made imitations; real photos are still to be measured. Old books remain a
+weak spot of Tesseract. The fonts may not be passed on, so this set is not in the
+repository.
 
-### Models compared, without page cleaning
+### Tesseract models compared, without page cleaning
 
-`npm run bench -- --pages 20 --lexicon wiki --no-prepare`, 2026-12-22, with skipped-line
-recovery. `--stock` reads with Tesseract's `uig` model alone; `--model FILE` reads
+`npm run bench -- --reader tesseract --pages 20 --lexicon wiki --no-prepare`,
+2026-12-22, with skipped-line recovery. `--stock` reads with Tesseract's `uig` model alone; `--model FILE` reads
 with any other traineddata file.
 
 | models | condition | CER | WER | recall | precision | top-1 | top-5 |
 |---|---|---|---|---|---|---|---|
-| **ours (the app)** | clean | 0.3% | 1.3% | 100.0% | 27.6% | 50.0% | 75.0% |
-| **ours (the app)** | degraded | 1.3% | 3.0% | 62.9% | 34.4% | 42.9% | 51.4% |
+| **ours (the app's)** | clean | 0.3% | 1.3% | 100.0% | 27.6% | 50.0% | 75.0% |
+| **ours (the app's)** | degraded | 1.3% | 3.0% | 62.9% | 34.4% | 42.9% | 51.4% |
 | `ukij` + `uig` (before) | clean | 0.5% | 1.4% | 55.6% | 18.9% | 33.3% | 50.0% |
 | `ukij` + `uig` (before) | degraded | 1.2% | 2.5% | 54.2% | 24.1% | 37.5% | 41.7% |
 | `uig` alone | clean | 1.6% | 7.3% | 84.7% | 75.5% | 71.0% | 77.1% |
@@ -101,7 +121,7 @@ comma or full stop), so CER is lower than in older tables. In the whole app
 pair and our model were equal with the old cleaning: CER 1.5%, WER 2.7%. On a
 later run of it, old → new cleaning: CER 1.4% → 2.0%, WER 4.3% → 3.0%.
 
-### Our model, by typeface
+### Our Tesseract model, by typeface
 
 30 clean lines per font, `ukij` + `uig` → ours (CER, WER). The sentences are not
 in the training text. Except for Noto, neither are the fonts:

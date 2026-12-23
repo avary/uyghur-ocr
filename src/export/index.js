@@ -135,7 +135,7 @@ const squash = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 export function pageStructure(page, { direction = 'rtl' } = {}) {
   const doc = pageDocument(page);
   if (doc && squash(toText(doc)) === squash(page.text)) {
-    const blocks = detectStructure(doc.lines, { direction });
+    const blocks = detectStructure(doc.lines, { direction, seekTables: page.result?.source !== 'line-reader' });
     if (blocks.length) return blocks;
   }
   return String(page.text ?? '')

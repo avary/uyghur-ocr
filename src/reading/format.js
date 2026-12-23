@@ -64,7 +64,7 @@ const LONE_BIDI_MARK = /(^|[ \t])[\u200E\u200F\u061C]+(?=[ \t]|$)/g;
 const STRAY_TOKEN = /(?:^|\s)([_~^|`#*•·]+)(?=\s|$)/gu;
 /** A dash that opens a speaker's turn (or a list item set with a dash). */
 const TURN_DASH = /^[—–―‒-]\s*\S/u;
-const LIST_MARKER = /^(?:[•·▪◦●○■□*]\s+|(?:\d{1,3}|[٠-٩]{1,3}|[۰-۹]{1,3})[.)]\s+|\(?(?:\d{1,3}|[٠-٩]{1,3}|[۰-۹]{1,3})\)\s+)/u;
+const LIST_MARKER = /^(?:[•·▪◦●○■□*]\s+|[①-⑳]\s*|(?:\d{1,3}|[٠-٩]{1,3}|[۰-۹]{1,3})[.)]\s+|\(?(?:\d{1,3}|[٠-٩]{1,3}|[۰-۹]{1,3})\)\s+)/u;
 /** Sentence-final or clause-final punctuation at a line end, Latin and Arabic script. */
 const CLAUSE_END = /[.!?;:…,،؛؟»”"')\]]$/u;
 const SENTENCE_END = /[.!?…؟:»”"]$/u;

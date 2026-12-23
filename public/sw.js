@@ -23,12 +23,16 @@
  *                                 device; the OCR page picks them up from
  *                                 /ocr?shared=N
  *
+ * The Uyghur reader keeps its own files (its models in /models/ and its WASM
+ * runtime) in ENGINE_CACHE itself, see src/ocr/neural/files.js: they pass
+ * through here untouched, so that they are not stored twice.
+ *
  * Tesseract's language models are cached by tesseract.js itself in IndexedDB;
  * the worker script and WASM core it loads are cached here, whether they come
  * from this origin (`npm run vendor:tesseract`) or the public CDN.
  */
 
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL_CACHE = `uyghur-ocr-shell-${VERSION}`;
 const ASSET_CACHE = `uyghur-ocr-assets-${VERSION}`;
 const ENGINE_CACHE = 'uyghur-ocr-engine-v1';
@@ -144,7 +148,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 function isStaticAsset(pathname) {
-  return pathname.startsWith('/assets/')
+  return (pathname.startsWith('/assets/') && !pathname.endsWith('.wasm'))
     || pathname.startsWith('/fonts/')
     || pathname.startsWith('/icons/')
     || pathname === '/manifest.json';

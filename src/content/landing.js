@@ -57,8 +57,8 @@ export const features = {
       id: 'script',
       title: { ug: 'ئۇيغۇر يېزىقى ئۈچۈن ياسالغان', en: 'Built for Uyghur Arabic script' },
       text: {
-        ug: 'ئۇيغۇرچە تىل مودېلى، 60 مىڭ سۆزلۈك لۇغەت ۋە ئىملا تەكلىپلىرى بىلەن',
-        en: 'A Uyghur language model, a 60,000-word lexicon and spelling suggestions.',
+        ug: 'ئۇيغۇرچە ئوقۇش ئۈچۈن تەربىيىلەنگەن مودېل، 60 مىڭ سۆزلۈك لۇغەت ۋە ئىملا تەكلىپلىرى بىلەن',
+        en: 'A reader taught on printed Uyghur, a 60,000-word lexicon and spelling suggestions.',
       },
     },
     {
@@ -141,8 +141,8 @@ export const why = {
       id: 'accuracy',
       title: { ug: 'ئۇيغۇر يېزىقىدا توغرا', en: 'Accurate on Uyghur script' },
       text: {
-        ug: 'ئۆتۈپ كەتكەن قۇرلارنى قايتا ئوقۇيدۇ، ئېھتىماللىق خاتالىقلارنى بەلگىلەپ تۈزىتىش تەكلىپ قىلىدۇ',
-        en: 'Re-reads lines the engine skips, and flags likely errors with Uyghur-aware suggestions.',
+        ug: 'سىكاننېرلانغان بەتلەرنى، تېلېفوندا تارتىلغان رەسىملەرنى ۋە گېزىت ئىستونلىرىنى ئوقۇيدۇ، ئېھتىماللىق خاتالىقلارنى بەلگىلەپ تۈزىتىش تەكلىپ قىلىدۇ',
+        en: 'Reads scans, phone photos and newspaper columns, and flags likely errors with Uyghur-aware suggestions.',
       },
     },
     {
@@ -179,8 +179,8 @@ export const why = {
 const REPO = 'https://github.com/WarisWorks/uyghur-ocr';
 
 /**
- * The open-project section. The numbers are from `npm run bench -- --pages 20`
- * (bench/README.md); change them only with a new run.
+ * The open-project section. The numbers are from docs/ocr-comparison.md, the row
+ * "All of the above"; change them only when that table changes.
  */
 export const openProject = {
   title: { ug: 'ئوچۇق تۈر', en: 'An open project' },
@@ -203,11 +203,11 @@ export const openProject = {
       id: 'accuracy',
       title: { ug: 'توغرىلىقى ئۆلچەنگەن', en: 'Measured, not promised' },
       text: {
-        ug: 'سىناق ئۈچۈن ياسالغان پاكىز بەتلەردە ھەر 100 ھەرپتىن تەخمىنەن 1 ى خاتا ئوقۇلىدۇ. ھەقىقىي كىتابلاردا خاتالىق كۆپرەك بولىدۇ، ئۇنى تېخى ئۆلچىمىدۇق.',
-        en: 'On clean, computer-made test pages, about 1 character in 100 is read wrongly. Real books are harder, and we have not measured them yet.',
+        ug: 'كومپيۇتېردا ياسالغان ئوخشاش سىناق بەتلىرىدە بىزنىڭ قورال ھەر 100 سۆزدىن 3 نى خاتا ئوقۇدى، باشقا ھەقسىز قوراللار 20 دىن 40 قىچە. ھەقىقىي كىتابلار تېخىمۇ تەس، ئۇلارنى تېخى ئۆلچىمىدۇق.',
+        en: 'On the same computer-made test pages our reader got 3 words in 100 wrong, other free tools 20 to 40. Real books are harder, and we have not measured them yet.',
       },
-      link: { ug: 'ئۆلچەش ئۇسۇلى', en: 'How we measure' },
-      href: `${REPO}/blob/main/bench/README.md`,
+      link: { ug: 'قوراللارنى سېلىشتۇرۇش', en: 'See the comparison' },
+      href: `${REPO}/blob/main/docs/ocr-comparison.md`,
     },
     {
       id: 'pages',
@@ -255,8 +255,8 @@ export const faq = {
       id: 'files',
       q: { ug: 'قايسى ھۆججەت تۈرلىرىنى قوللايدۇ؟', en: 'Which file types are supported?' },
       a: {
-        ug: 'JPG، PNG، WebP قاتارلىق رەسىملەر ۋە كۆپ بەتلىك PDF ھۆججەتلىرى. ئېكران رەسىمىنى چاپلىسىڭىز ياكى كامېرادا تارتسىڭىزمۇ بولىدۇ.',
-        en: 'Images such as JPG, PNG and WebP, and multi-page PDFs. You can also paste a screenshot or take a photo with your camera.',
+        ug: 'JPG، PNG، WebP، TIFF قاتارلىق رەسىملەر ۋە كۆپ بەتلىك PDF ھۆججەتلىرى. ئېكران رەسىمىنى چاپلىسىڭىز ياكى كامېرادا تارتسىڭىزمۇ بولىدۇ.',
+        en: 'Images such as JPG, PNG, WebP and TIFF, and multi-page PDFs. You can also paste a screenshot or take a photo with your camera.',
       },
     },
     {

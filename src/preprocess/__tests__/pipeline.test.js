@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { analyze } from '../analyze';
-import { runPipeline, resolvePreset, upscaleFactor, PRESETS } from '../pipeline';
+import { LINE_READER_PRESET, runPipeline, resolvePreset, upscaleFactor, PRESETS } from '../pipeline';
 import { rotate } from '../ops';
 import { toGrayArray } from '../raster';
 import { addGradient, addSpeckle, makeFlat, makeTextPage } from './fixtures';
@@ -272,5 +272,28 @@ describe('runPipeline', () => {
     const before = Array.from(page.data);
     runPipeline(page, { preset: 'document', adjustments: { brightness: 130, rotation: 5 } });
     expect(Array.from(page.data)).toEqual(before);
+  });
+});
+
+describe('preparing a page for the line reader', () => {
+  const page = () => addSpeckle(addGradient(makeTextPage({ width: 320, height: 260, ink: 90 }), 0.5), 0.03);
+
+  it('changes nothing: the reader was taught on pictures as they come', () => {
+    const image = page();
+    const result = runPipeline(image, { preset: LINE_READER_PRESET });
+    expect(result).toMatchObject({ steps: [], skewAngle: 0, preset: LINE_READER_PRESET });
+    expect([result.image.width, result.image.height]).toEqual([320, 260]);
+    expect(result.image.data).toEqual(image.data);
+  });
+
+  it('keeps to the size limit, and to what was set by hand', () => {
+    const { image, steps } = runPipeline(page(), { preset: LINE_READER_PRESET, maxEdge: 160, adjustments: { rotation: 90, contrast: 120 } });
+    expect([image.width, image.height]).toEqual([130, 160]);
+    expect(steps).toHaveLength(3);
+    expect(steps.at(-1)).toBe('downscale to 160px max edge');
+  });
+
+  it('is not offered as a clean-up preset', () => {
+    expect(PRESETS).not.toContain(LINE_READER_PRESET);
   });
 });
