@@ -107,7 +107,7 @@ const PART = 0.7;
 const NUMBERS = 3;
 const BEHIND_NUMBERS = 0.85;
 
-/** Two gutters are of the same table if they share so much of their height. */
+/** Two gutters are of the same table if they share so much of their height, and of their rows. */
 const SAME_ROWS = 0.7;
 
 /** Where at least this share of the lines has a printed line above or below, it is the
@@ -167,7 +167,7 @@ export function tallGutters(ink) {
     // Those of one table run through the same rows, or nearly: one may go on into the text below. Where half of
     // them stand between cells, the others do, too.
     return alone.map(({ hasNumbers: _, ...gutter }) => {
-      const together = alone.filter((g) => overlap(rangeOf(g), rangeOf(gutter)) >= SAME_ROWS * Math.max(g.bottom - g.top, gutter.bottom - gutter.top)
+      const together = alone.filter((g) => runBeside(g, gutter, usual)
         && !(g.hasNumbers && isBehindNumbers(g, gutter)));
       return { ...gutter, isText: gutter.isText && 2 * together.filter((g) => g.isText).length > together.length };
     });
@@ -244,6 +244,12 @@ export function followWhite(words, start, space, least) {
 const widthOf = ({ from, to }) => to - from;
 const rangeOf = ({ top, bottom }) => ({ from: top, to: bottom });
 const lengthsOf = (rows) => rows.map((row) => Math.max(...row.map((line) => line.x1)) - Math.min(...row.map((line) => line.x0)));
+
+/** Do two gutters begin and end on the same rows, or have most of their rows in common? The
+ * white behind the numbers of a list has fewer: there is none where an item goes on. */
+const runBeside = (a, b, high) => (Math.abs(a.top - b.top) < high && Math.abs(a.bottom - b.bottom) < high)
+  || (Math.min(a.rows, b.rows) >= SAME_ROWS * Math.max(a.rows, b.rows)
+    && overlap(rangeOf(a), rangeOf(b)) >= SAME_ROWS * Math.max(a.bottom - a.top, b.bottom - b.top));
 
 /** In how many of the rows of a gutter is there text between it and another strip? */
 function textBetween(lines, gutter, strip) {

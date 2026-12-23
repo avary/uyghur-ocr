@@ -317,3 +317,13 @@ describe('a table with text below it', () => {
     expect(rows.map(({ items }) => items.length)).toEqual([5, 5, 5, 5, 5, 5, 5, 1, 1, 1]);
   });
 });
+
+describe('a list beside a column of text', () => {
+  it('stays a column of its own where the gutter is no wider than the white behind the numbers', () => {
+    // Every second line goes on from an item, the first one from the page before. It begins below the text of the item.
+    const random = numbers(11);
+    const item = (x0, x1, i, cy) => row(i % 2 ? [...words(x0, x1 - 43, random), [x1 - 32, x1]] : words(x0, x1 - 43, random), cy);
+    const page = Array.from({ length: 21 }, (_, i) => [row(words(0, 300, random), 40 + 30 * i), item(311, 611, i, 40 + 30 * i)]).flat();
+    expect(readingOrder(page).columns).toBe(2);
+  });
+});
