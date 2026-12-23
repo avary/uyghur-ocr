@@ -173,6 +173,8 @@ describe('toReadingOrder', () => {
       expect(read('ىن 220 v ۇئ')).toBe(`ئۇ ${MARK}220 V نى`);
       expect(read('ىن km/h 8o ۇئ')).toBe('ئۇ 80 km/h نى');
       expect(read('1P: 192.168.0.1')).toBe('IP: 192.168.0.1');
+      expect(read('ىن UkIJ ۇئ')).toBe('ئۇ UKIJ نى');
+      expect(read('DOCx McDonald WiFi')).toBe('DOCX McDonald WiFi');
       expect(read('ىن 6 Cm ۇئ')).toBe(`ئۇ ${MARK}6 cm نى`);
       // Codes and variables stay as they are.
       expect(read('ىن aB3x0_K ۇئ')).toBe('ئۇ aB3x0_K نى');
@@ -217,6 +219,8 @@ describe('toReadingOrder', () => {
     it('closes it inside a number', () => {
       expect(between('1, 250')).toBe('باھاسى 1,250 يۈەن');
       expect(between('1 ,250')).toBe('باھاسى 1,250 يۈەن');
+      expect(between('150 ،000')).toBe('باھاسى 150،000 يۈەن');
+      expect(between('12 ،500')).toBe('باھاسى 500، 12 يۈەن');
       expect(between('12 ,500 ,000')).toBe('باھاسى 12,500,000 يۈەن');
       expect(between('3 .5')).toBe('باھاسى 3.5 يۈەن');
       expect(read(`kg 3. 5 ${onPage('ئېغىرلىقى')}`)).toBe('ئېغىرلىقى 3.5 kg');
