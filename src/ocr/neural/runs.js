@@ -113,12 +113,16 @@ const TURNED_UNIT = `(?:(?!GB [0-9]{4})${UNIT}(?= [-±]?[0-9])|°[CF](?=[-±]?[0
 const TURNED_DEGREES = '[CF]°(?= ?[-±]?[0-9])';
 export const ONLY_A_MEASURE = new RegExp(`^(?:${TURNED_UNIT}|${TURNED_DEGREES}) ?[-±]?${AMOUNT}(?: ?× ?${AMOUNT})*[-±]?$`);
 
+/** "5 kg — 32 yuan" in a list of prices: behind the unit Unicode goes on from left to right, "kg — 32 5". */
+const UNIT_AND_PRICE = `${UNIT} ?[-—:] ?${AMOUNT}(?= ${AMOUNT})`;
+
 /** A name behind its year: © 2021 Idirak, from right to left. */
 const TURNED_OWNER = `[${LETTER}]${BETWEEN} ${YEAR} ?©`;
+export const ONLY_AN_OWNER = new RegExp(`^${TURNED_OWNER}$`);
 
 /** Everything that runs from left to right, or has been turned round. The name of a match says what it is. */
 export const RUNS = new RegExp([
-  `(?<turned>${TURNED}|${TURNED_DEGREES})`, `(?<group>${GROUPS}|${MONEY} ?${AMOUNT})`, `(?<span>${SPAN})`, `(?<unit>${TURNED_UNIT})`,
+  `(?<turned>${TURNED}|${TURNED_DEGREES})`, `(?<group>${GROUPS}|${MONEY} ?${AMOUNT})`, `(?<span>${SPAN})`, `(?<unit>${TURNED_UNIT}|${UNIT_AND_PRICE})`,
   `(?<owner>${TURNED_OWNER})`, `(?<latin>${LATIN})`, `(?<number>${NUMBER})`,
 ].join('|'), 'g');
 const PLAIN = new RegExp(`^(?:${LATIN}|${NUMBER})$`);
@@ -140,10 +144,11 @@ export const isStraight = ({ 0: text, groups }, rise = 1) =>
 
 /**
  * Signs that look alike, told apart by what stands beside them. The text keeps its length.
- *   35 x 45  ×        C• 20, 20 •C  °        i0S  O        1o0  0        Idirak 2021 ①  ©
+ *   35 x 45  ×     C• 20, 20 •C  °     5 Cm  c     i0S  O     1o0  0     Idirak 2021 ①  ©
  */
 export const mendSigns = (text) => text
   .replace(/([0-9] )[xX](?= [0-9])/g, '$1×')
+  .replace(/([0-9] ?)C(?=m(?![A-Za-z]))|(^|[^A-Za-z])C(?=m[²³]? [0-9])/g, (_, number = '', before = '') => `${number}${before}c`)
   .replace(/(^|[^A-Za-z])[Cc]( ?)[•*°](?= ?[-±]?[0-9])/g, '$1C$2°')
   .replace(/([0-9] )[•*°][Cc](?![A-Za-z])/g, '$1°C')
   .replace(/([0-9])[•°][Cc](?![A-Za-z])/g, '$1°C')

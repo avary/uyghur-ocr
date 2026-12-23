@@ -16,7 +16,7 @@
  * @property {number} to          last step
  */
 
-import { BEFORE_OUR_ERA, falseSpaces, IS_NUMBERED, isStraight, LATIN_END, mendSigns, ONLY_A_MEASURE, piecesOf, riseOf, RUNS } from './runs';
+import { BEFORE_OUR_ERA, falseSpaces, IS_NUMBERED, isStraight, LATIN_END, mendSigns, ONLY_A_MEASURE, ONLY_AN_OWNER, piecesOf, riseOf, RUNS } from './runs';
 
 /**
  * The letters along the line, left to right (greedy CTC decoding): the best
@@ -85,7 +85,7 @@ const keptStraight = ([first, ...rest]) => [{ ...first, text: LEFT_TO_RIGHT_MARK
 export function toReadingOrder(seen) {
   const line = mendSigns(seen.map((i) => i.text).join(''));
   if (line.length !== seen.length) return [...seen].reverse();
-  const isLatin = ALL_LATIN.test(line) && !ONLY_A_MEASURE.test(line);
+  const isLatin = ALL_LATIN.test(line) && !ONLY_A_MEASURE.test(line) && !ONLY_AN_OWNER.test(line);
   const none = falseSpaces(line, isLatin);
   const items = seen.map((item, i) => (item.text === line[i] ? item : { ...item, text: line[i] })).filter((_, i) => !none.has(i));
   if (isLatin) return items.map(asLatin);

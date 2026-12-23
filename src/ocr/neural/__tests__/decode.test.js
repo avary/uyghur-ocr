@@ -146,12 +146,16 @@ describe('toReadingOrder', () => {
       bothRead('12.50¥', '¥12.50', '¥12.50');
       bothRead('1,200 $', '$ 1,200', '$ 1,200');
       expect(read('37.50¥ 12.50¥ 3')).toBe('3 ¥12.50 ¥37.50');
+      expect(read('ىن kg — 32 5 ۇئ')).toBe('ئۇ 5 kg — 32 نى');
+      expect(read('ىن cm — 3,650 300 × 200 ۇئ')).toBe('ئۇ 200 × 300 cm — 3,650 نى');
       expect(read('ىن ¥37.50 ¥12.50 3 ۇئ')).toBe(`ئۇ 3 ${MARK}¥12.50 ${MARK}¥37.50 نى`);
     });
 
     it('puts the year of a book before its owner', () => {
       bothRead('Uyghur Soft 2021 ©', '© 2021 Uyghur Soft', '© 2021 Uyghur Soft');
       expect(read(`${[...'نەشرىيات'].reverse().join('')} 2021 ©`)).toBe('© 2021 نەشرىيات');
+      expect(read('Uyghur Soft 2021 ©')).toBe('© 2021 Uyghur Soft');
+      expect(read('© 2021 Uyghur Soft')).toBe('© 2021 Uyghur Soft');
     });
 
     it('tells signs apart that look alike', () => {
@@ -160,7 +164,9 @@ describe('toReadingOrder', () => {
       expect(read('ىن C• 100 ۇئ')).toBe('ئۇ 100 °C نى');
       expect(read('ىن 1o0 •c ۇئ')).toBe(`ئۇ ${MARK}100 °C نى`);
       expect(read('ىن i0S 15 ۇئ')).toBe('ئۇ iOS 15 نى');
-      expect(read('Uyghur Soft 2021 ①')).toBe('Uyghur Soft 2021 ©');
+      expect(read('Uyghur Soft 2021 ①')).toBe('© 2021 Uyghur Soft');
+      expect(read('ىن Cm 6 ۇئ')).toBe('ئۇ 6 cm نى');
+      expect(read('ىن 6 Cm ۇئ')).toBe(`ئۇ ${MARK}6 cm نى`);
       // Codes and variables stay as they are.
       expect(read('ىن aB3x0_K ۇئ')).toBe('ئۇ aB3x0_K نى');
       expect(read('5x + 3 = 0')).toBe('5x + 3 = 0');
