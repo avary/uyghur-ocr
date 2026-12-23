@@ -176,6 +176,12 @@ describe('toReadingOrder', () => {
       expect(read('ىن UkIJ ۇئ')).toBe('ئۇ UKIJ نى');
       expect(read('DOCx McDonald WiFi')).toBe('DOCX McDonald WiFi');
       expect(read('ىن 6 Cm ۇئ')).toBe(`ئۇ ${MARK}6 cm نى`);
+      expect(read('ىن 25 ”C ۇئ')).toBe(`ئۇ ${MARK}25 °C نى`);
+      expect(read('ىن mi 5 ۇئ')).toBe('ئۇ 5 ml نى');
+      expect(read('a run of 26 mi')).toBe('a run of 26 mi');
+      expect(read('ىن CtrI+C ۇئ')).toBe('ئۇ Ctrl+C نى');
+      expect(read('SiIk LinkedIn openItem YEzIsI')).toBe('Silk LinkedIn openItem YEzIsI');
+      expect(read('www.altun،example.com :روت')).toBe('تور: www.altun.example.com');
       // Codes and variables stay as they are.
       expect(read('ىن aB3x0_K ۇئ')).toBe('ئۇ aB3x0_K نى');
       expect(read('5x + 3 = 0')).toBe('5x + 3 = 0');
@@ -207,6 +213,42 @@ describe('toReadingOrder', () => {
     it('keeps a sign with its number, and the slash with its address', () => {
       bothRead('12 №', '№ 12', '№ 12');
       bothRead('/www.idirak.com', 'www.idirak.com/', 'www.idirak.com/');
+    });
+  });
+
+  describe('a line in Latin letters that is an item of a Uyghur list', () => {
+    it('begins with its number, which stands at the right end', () => {
+      expect(read('Harlow, J. )2011(. Craft Words. London: Press, pp. .4')).toBe('4. Harlow, J. (2011). Craft Words. London: Press, pp.');
+      expect(read('Photoshop .12')).toBe('12. Photoshop');
+    });
+
+    it('ends with the full stop, which stands at the left one', () => {
+      expect(read('.Weidner, P. )1998(. Die Sprache. S. 201-219 .7')).toBe('7. Weidner, P. (1998). Die Sprache. S. 201-219.');
+    });
+
+    it('may be a measure', () => {
+      expect(read('GHz 5 .3')).toBe('3. 5 GHz');
+    });
+
+    it('is no such item with a share, a year or the number of a figure', () => {
+      expect(read('Chance of .05')).toBe('Chance of .05');
+      expect(read('Harlow, J. London .2011')).toBe('Harlow, J. London .2011');
+      expect(read('as shown in Fig .4')).toBe('as shown in Fig .4');
+    });
+  });
+
+  describe('telephone numbers with white beside their hyphens', () => {
+    const plain = (seen) => read(seen).replace(/\u200e/g, '');
+
+    it('are one number', () => {
+      expect(plain('400 -555 -0190 :نوفېلېت')).toBe('تېلېفون: 400-555-0190');
+      expect(plain('400 - 555 -0190 :نوفېلېت')).toBe('تېلېفون: 400-555-0190');
+      expect(plain('100-0000-2718 :نوفېلېت')).toBe('تېلېفون: 100-0000-2718');
+    });
+
+    it('are not two years, or a sum', () => {
+      expect(plain('ىلىي-2017 -2016')).toBe('2016- 2017-يىلى');
+      expect(plain('250 - 100')).toContain(' - ');
     });
   });
 

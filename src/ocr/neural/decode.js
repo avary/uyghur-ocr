@@ -64,11 +64,26 @@ const isTurned = (lead) => riseOf(lead) < 0 || /^[0-9]{1,2}-[0-9]{1,2}-(?:19|20)
 /** A line without a Uyghur letter, unless it begins with the mark that ends the line above. */
 const ALL_LATIN = /^(?![.,:;!?،؛؟/])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]*$/;
 
+/** Such a line under a number of a Uyghur list, as in a list of references: the number stands at the
+ * right end, and the full stop that ends the line at the left one. "Fig .4" is no item. */
+const LATIN_ITEM = /^([.!?]?)([^\u0621-\u06d5]*[A-Za-z]{3}[^\u0621-\u06d5]*[^\s\u0621-\u06d5])( [.)])([1-9][0-9]{0,2})$/;
+
 /** The reader calls "(" the bracket that opens a Uyghur aside, which is drawn
  * like ")". Among Latin words it is the other one. */
 const PAIRS = ['()', '[]', '«»', '‹›', '<>', '≤≥'];
 const TURNED = Object.fromEntries(PAIRS.flatMap(([a, b]) => [[a, b], [b, a]]));
 const asLatin = (item) => (TURNED[item.text] ? { ...item, text: TURNED[item.text] } : item);
+
+const ABBREVIATED = /(?:^|[ (])(?:fig|no|nr|vol|ch|sec|eq|pp?)$/i;
+
+/** The parts of a numbered line in Latin letters, in reading order. */
+function latinItem(items, text) {
+  const parts = text.match(LATIN_ITEM);
+  if (!parts || ABBREVIATED.test(parts[2])) return null;
+  let at = 0;
+  const [end, words, [space, mark], number] = parts.slice(1).map((part) => items.slice(at, (at += part.length)));
+  return [...number, mark, space, ...toReadingOrder(words), ...end];
+}
 
 /** What Unicode would turn round if this mark did not stand before it. Nobody sees it. */
 const LEFT_TO_RIGHT_MARK = '\u200e';
@@ -88,8 +103,10 @@ export function toReadingOrder(seen) {
   const isLatin = ALL_LATIN.test(line) && !ONLY_A_MEASURE.test(line) && !ONLY_AN_OWNER.test(line);
   const none = falseSpaces(line, isLatin);
   const items = seen.map((item, i) => (item.text === line[i] ? item : { ...item, text: line[i] })).filter((_, i) => !none.has(i));
-  if (isLatin) return items.map(asLatin);
   const text = items.map((i) => i.text).join('');
+  const item = latinItem(items, text);
+  if (item) return item;
+  if (isLatin) return items.map(asLatin);
   const rise = BEFORE_OUR_ERA.test([...text].reverse().join('')) ? -1 : 1;
   const isNumbered = (at) => IS_NUMBERED.test(text.slice(0, at));
   const found = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');

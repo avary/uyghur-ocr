@@ -47,7 +47,7 @@ const GROUPS = [
   '\\+(?=(?:[ -]?[0-9]){7,15}(?![0-9]))[0-9]+(?:[ -][0-9]{2,8})*',
   '\\)0[0-9]{2,3}\\([ -]?[0-9]{3,8}(?:-[0-9]{3,4})?(?![0-9])',
   '0[0-9]{2,3}-(?:[0-9]{6,8}|[0-9]{3,4}-[0-9]{4})(?![0-9-])',
-  '(?:1[3-9][0-9][ -][0-9]{4}[ -][0-9]{4}|[48]00-[0-9]{3,4}-[0-9]{3,4})(?![0-9-])',
+  '(?:1[0-9]{2}[ -][0-9]{4}[ -][0-9]{4}|[48]00-[0-9]{3,4}-[0-9]{3,4})(?![0-9-])',
   // 2026-12-22
   `${YEAR}-[01]?[0-9]-[0-3]?[0-9](?![0-9-])`,
   // 978-7-5373-1234-5
@@ -154,13 +154,17 @@ function mendSum(sum, ...parts) {
 
 const ZERO = (_, before, figures) => `${before}${figures}0`;
 const LARGE = (_, before, letter) => before + letter.toUpperCase();
+/** "mi" beside a number is a millilitre, unless there are other Latin words: then it may be a mile. */
+const asLitres = (text) => (/[A-Za-z]{3}/.test(text) ? text
+  : text.replace(/([0-9] ?)m[iI](?![A-Za-z])/g, '$1ml').replace(/(^|[^A-Za-z])m[iI](?= [0-9])/g, '$1ml'));
 
 /**
  * Signs that look alike, told apart by what stands beside them. The text keeps its length.
  *   35 x 45  ×     C• 20, 20 •C  °     5 Cm  c     i0S  O     1o0, 8o  0     Idirak 2021 ①  ©
  *   220 v  V       1P: 192.168.0.1  I      240 + 3 = 80  ÷      UkIJ, DOCx  K, X
+ *   5 mi   l       CtrI, SiIk  l           www.a،example.com  .
  */
-export const mendSigns = (text) => text
+export const mendSigns = (text) => asLitres(text)
   .replace(WITH_A_PLUS, mendSum)
   .replace(/([0-9] )[xX](?= [0-9])/g, '$1×')
   .replace(/(^|[^A-Za-z0-9])([0-9]+)[oO](?=[0-9]+(?![A-Za-z0-9])| (?:km|kg|cm|mm|m|g|V|W|v|w)(?![A-Za-z]))/g, ZERO)
@@ -174,9 +178,13 @@ export const mendSigns = (text) => text
   .replace(/(^|[^A-Za-z«»“”"])C[«»“”"'’](?= [-±]?[0-9]{1,4}(?![0-9]))/g, '$1C°')
   .replace(/([0-9] )[•*°][Cc](?![A-Za-z])/g, '$1°C')
   .replace(/([0-9])[•°][Cc](?![A-Za-z])/g, '$1°C')
+  .replace(/([0-9] )[«»“”"'’]C(?![A-Za-z0-9])/g, '$1°C')
   .replace(/(^|[^A-Za-z0-9])([A-Za-z]+)0(?=[A-Za-z]+(?![A-Za-z0-9]))/g, '$1$2O')
   .replace(/([A-Z])k(?=[A-Z](?![a-z]))/g, '$1K')
   .replace(/([A-Z]{2})x(?![A-Za-z0-9])/g, '$1X')
+  // Behind small letters it is no capital, but for names like LinkedIn and openItem.
+  .replace(/(^|[^A-Za-z0-9])([A-Z]?[a-z]+)I(?![A-Zdmnst0-9])/g, '$1$2l')
+  .replace(/((?:www|https?:\/\/)[A-Za-z0-9./-]*[A-Za-z0-9])،(?=[A-Za-z0-9])/g, '$1.')
   .replace(/([A-Za-z] (?:19|20)[0-9]{2} ?)①/g, '$1©')
   .replace(/①(?= ?(?:19|20)[0-9]{2} [A-Za-z])/g, '©');
 
@@ -191,6 +199,13 @@ const NUMBER_WITH_GAPS = new RegExp(
   `(?<other>${TURNED_UNIT}|${TURNED_DEGREES}|${LATIN})|[0-9]+(?:(?:[.,:/-] ?| [.,:/])[0-9]+| ?، ?000(?![0-9]))+`, 'g');
 const ADDRESS_WITH_GAPS = new RegExp(
   `(?:www|https?://[${LETTER}0-9-]+|[${LETTER}0-9._-]+@[${LETTER}0-9-]+)(?:\\.(?:[${LETTER}0-9]| [a-z])[${LETTER}0-9/?=&%#~_+-]*)+`, 'g');
+
+/**
+ * A telephone number with white beside its hyphens: "400 -555 -0190". Two numbers with a
+ * space on both sides of the hyphen are left alone, and so are "2016- 2017-يىللار".
+ */
+const PHONE_WITH_GAPS = /[0-9]{3,}(?: ?- ?[0-9]{3,})+/g;
+const isPhone = (run, before) => before !== '-' && (!/^[0-9]+ - [0-9]+$/.test(run));
 
 /** Is the number not over at this mark, although there is white beside it? */
 function goesOn(mark, before, after, { isAlone, isFirst, numbers }) {
@@ -208,6 +223,7 @@ export function falseSpaces(text, isEnglish) {
   const add = (run, at) => { for (let i = 0; i < run.length; i++) if (run[i] === ' ') found.push(at + i); };
   for (const { 0: run, index } of text.matchAll(ADDRESS_WITH_GAPS)) add(run, index);
   if (isEnglish) return new Set(found);
+  for (const { 0: run, index } of text.matchAll(PHONE_WITH_GAPS)) if (isPhone(run, text[index - 1])) add(run, index);
   for (const { 0: run, index, groups } of text.matchAll(NUMBER_WITH_GAPS)) {
     if (groups.other || !run.includes(' ')) continue;
     const parts = run.split(/( ?[.,،:/-] ?)/);
