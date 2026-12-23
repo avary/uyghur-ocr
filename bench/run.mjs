@@ -38,6 +38,7 @@ import { MODEL_FOLDER, modelsFor } from '../src/ocr/models';
 import { runPipeline } from '../src/preprocess/pipeline';
 import { attachPunctuation, fixUyghurComma } from '../src/ocr/engine';
 import { recoverMissedLines } from '../src/ocr/recovery';
+import { tiffPages } from '../src/utils/tiff';
 import { createLineReader } from './line-reader.mjs';
 import { cer, wer, scoreSuggestions, sumStats } from './metrics';
 
@@ -134,6 +135,13 @@ function prepare(raster) {
   return Buffer.concat([Buffer.from(`P5\n${out.width} ${out.height}\n255\n`), pixels]);
 }
 
+/** The first page of a TIFF file, which Chromium cannot decode: as the app opens one. */
+async function decodeTiff(file) {
+  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  for await (const { width, height, data } of tiffPages(buffer)) return { width, height, data };
+  throw new Error('no picture in this TIFF file');
+}
+
 /** Real samples from a tesstrain-style directory: name.png + name.gt.txt. */
 async function groundTruthSamples(dir) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -143,10 +151,15 @@ async function groundTruthSamples(dir) {
     .map((f) => {
       const base = f.slice(0, -'.gt.txt'.length);
       const image = ['.png', '.jpg', '.tif'].map((e) => join(dir, base + e)).find(existsSync);
-      return image && { id: base, condition: 'real', image: readFileSync(image), reference: readFileSync(join(dir, f), 'utf8') };
+      return image && {
+        id: base, condition: 'real', image: readFileSync(image), isTiff: image.endsWith('.tif'), reference: readFileSync(join(dir, f), 'utf8'),
+      };
     })
     .filter(Boolean);
-  for (const sample of samples) sample.pixels = await decode(page, sample.image);
+  // Tesseract opens the files itself.
+  if (READER !== 'tesseract') {
+    for (const sample of samples) sample.pixels = await (sample.isTiff ? decodeTiff(sample.image) : decode(page, sample.image));
+  }
   await browser.close();
   return samples;
 }
