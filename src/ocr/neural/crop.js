@@ -283,10 +283,9 @@ function borderAt(image, box, way, contrast) {
  * @param {import('./boxes').TiltedBox} box
  * @param {number} from  where to look, as distances from the left end of the box ...
  * @param {number} to    ... in pixels; less than 0 is outside
- * @param {number} [whole]  the share of its points at which one has to be seen
  * @returns {Array<{from: number, to: number}>}  a little wider than they are, from left to right
  */
-export function uprightLines(image, box, from, to, whole = SIDE_WHOLE) {
+export function uprightLines(image, box, from, to) {
   const { height } = box;
   const step = Math.max(1, height / BORDER_ROWS);
   const beside = Math.max(1, Math.round((BORDER_BESIDE * height) / step));
@@ -302,7 +301,7 @@ export function uprightLines(image, box, from, to, whole = SIDE_WHOLE) {
   });
   const [low, high] = grid.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [255, 0]);
   const least = Math.max(SIDE_FAINT, 2 * BORDER_FAINT * (high - low));
-  const mayMiss = Math.floor((1 - whole) * rows);
+  const mayMiss = Math.floor((1 - SIDE_WHOLE) * rows);
   const found = [];
   // Dark on light paper, or light on dark.
   for (const sign of [1, -1]) {
