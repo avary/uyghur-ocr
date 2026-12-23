@@ -6,7 +6,7 @@
  * halves of "0991-2555513" round behind a Uyghur word: the page then shows
  * 2555513-0991. Printers mostly do not let that happen. Which of the two a page
  * has cannot be seen, but it can be told from what the figures mean: the area
- * code comes first, years and hours rise, and a unit follows its number.
+ * code comes first, "3-5 days" and "1990-1995" rise, and a unit follows its number.
  *
  * All patterns are for the letters as they stand on the page, from left to
  * right. A bracket is named after what it is in Uyghur text, whatever stands in
@@ -36,6 +36,9 @@ const UNIT = '(?:km/h|m/s|(?:km|cm|mm|m)[²³23]?|nm|kg|mg|ml|mL|[kM]?W|[km]?V|m
   + `(?![${LETTER}0-9/])`;
 const YEAR = '(?:1[1-9]|20)[0-9][0-9]';
 const HOUR = '[0-2]?[0-9]:[0-5][0-9]';
+const MONEY = '[¥$€£]';
+const OPERATOR = '[-+×÷*/:]';
+const TERM = `(?:\\)${AMOUNT}(?: ?${OPERATOR} ?${AMOUNT})+\\(|${AMOUNT})`;
 
 /** Figures that belong together, running from left to right on the page. */
 const GROUPS = [
@@ -47,39 +50,107 @@ const GROUPS = [
   '(?:1[3-9][0-9][ -][0-9]{4}[ -][0-9]{4}|[48]00-[0-9]{3,4}-[0-9]{3,4})(?![0-9-])',
   // 2026-12-22
   `${YEAR}-[01]?[0-9]-[0-3]?[0-9](?![0-9-])`,
-  // 5 + 3 = 8
-  `${AMOUNT}(?: ?[-+×÷*/:] ?${AMOUNT})+ ?= ?(?:${AMOUNT}|[?؟])`,
+  // 978-7-5373-1234-5
+  '97[89](?:-[0-9]+){2,4}(?![0-9-])',
+  // 5 + 3 = 8, (5 + 7) × 3 = 36, √81 = 9
+  `${TERM}(?: ?${OPERATOR} ?${TERM})+ ?= ?(?:${AMOUNT}|[?؟])`,
+  `√ ?${AMOUNT}(?: ?= ?${AMOUNT})?`,
   // 120 km/h, 20°C, 20 × 30 cm; "5km" is a Latin word with its figures
   `[-±]?${AMOUNT}(?: (?=${UNIT})| ?(?=°)|(?: ?× ?${AMOUNT})+ ?)${UNIT}`,
   // № 5, § 12
   '[№§] ?[0-9]+(?:[./-][0-9]+)*',
+  // (581-87): the years of a khan
+  '\\)[5-9][0-9]{2}-[0-9]{2}\\(',
+  // © 2021 Idirak
+  `© ?(?:${YEAR}(?:[-—]${YEAR})? ?)?[${LETTER}]${MORE}`,
 ].join('|');
 
-/** 1990-1995, 9:00-18:00 */
-const SPAN = `(?:${YEAR} ?[-—] ?${YEAR}|${HOUR} ?[-—] ?${HOUR})(?![0-9-]|[.,:/][0-9])`;
-const ENDS = /^([0-9:]+) ?[-—] ?([0-9:]+)$/;
-const asNumber = (figures) => Number(figures.replace(':', ''));
+/**
+ * 1990-1995, 9:00-18:00, 3-5, 1-5,000. With spaces and small numbers it may as well be
+ * a row of a table, with a dash where there is nothing.
+ */
+const SPAN = `(?:${YEAR} ?[-—] ?${YEAR}|${HOUR} ?[-—] ?${HOUR}|${AMOUNT}(?:[-—~]${AMOUNT})+)(?![0-9-]|[.,:/،][0-9])`;
+const ENDS = /^([0-9:.,]+) ?[-—~] ?([0-9:.,]+)$/;
+const asNumber = (figures) => Number(figures.replace(/[:,]/g, ''));
 
-/** Does a span rise from left to right? Then it was not turned round. */
-export function isRising(span) {
+/** 1884-85, 2018-9: a year with something short behind it. 2000 may as well be a price. */
+const isYearFirst = (first, second) => /^(?:1[1-9]|20)(?!00)[0-9]{2}$/.test(first) && second.length < 3;
+
+/**
+ * Of two numbers with a dash between them the smaller one comes first. In 187,000 sentences
+ * of Uyghur Wikipedia there are nine such pairs to one of the others, and most of those have
+ * been typed the wrong way round so that a browser shows them right: "3-2 قېتىم", twice or
+ * three times. Scores have a colon. Years before our era really do fall.
+ * @param {string} span  as it stands on the page
+ * @returns {number}  1: it rises from left to right, -1: it falls, 0: neither, or there are more than two
+ */
+export function riseOf(span) {
   const [, first, second] = ENDS.exec(span) ?? [];
-  return asNumber(first ?? '0') < asNumber(second ?? '0');
+  if (!first) return 0;
+  if (isYearFirst(first, second)) return 1;
+  if (isYearFirst(second, first)) return -1;
+  return Math.sign(asNumber(second) - asNumber(first));
 }
+
+/** "Before our era", in reading order. */
+export const BEFORE_OUR_ERA = /مىلاد[^ ]*دىن [^ ]*(?:بۇرۇن|ئىلگىر|ئاۋۋال)/;
+
+/** Pictures and tables are numbered 3-2: the second one of the third chapter. The word, as it stands on the page. */
+export const IS_NUMBERED = /(?:مىسەر|تەرۈس|لەۋدەج|لىكەش|لاسىم|قىشەم|ەمكۈنۆك) ?- ?$/;
+
+/**
+ * What Unicode has turned round piece by piece: 8 = 3 + 5, 50¥, (87-581), and the
+ * degrees where they are two characters and not one (℃).
+ */
+const TURNED = [
+  `${AMOUNT} ?= ?${TERM}(?: ?${OPERATOR} ?${TERM})+(?![0-9])`,
+  `${AMOUNT} ?${MONEY}(?![0-9])`,
+  '\\)[0-9]{2}-[5-9][0-9]{2}\\(',
+].join('|');
 
 /** A unit with its number behind it has been turned round: "km/h 120" is 120 km/h. GB 2312 is a standard. */
 const TURNED_UNIT = `(?:(?!GB [0-9]{4})${UNIT}(?= [-±]?[0-9])|°[CF](?=[-±]?[0-9]))`;
-/** Where the degrees are two characters and not one (℃), these have been turned, too. */
 const TURNED_DEGREES = '[CF]°(?= ?[-±]?[0-9])';
 export const ONLY_A_MEASURE = new RegExp(`^(?:${TURNED_UNIT}|${TURNED_DEGREES}) ?[-±]?${AMOUNT}(?: ?× ?${AMOUNT})*[-±]?$`);
 
-/** Everything that runs from left to right. The name of a match says what it is. */
-export const RUNS = new RegExp(
-  `(?<group>${GROUPS})|(?<span>${SPAN})|(?<unit>${TURNED_UNIT})|(?<degrees>${TURNED_DEGREES})|(?<latin>${LATIN})|(?<number>${NUMBER})`, 'g');
+/** A name behind its year: © 2021 Idirak, from right to left. */
+const TURNED_OWNER = `[${LETTER}]${BETWEEN} ${YEAR} ?©`;
+
+/** Everything that runs from left to right, or has been turned round. The name of a match says what it is. */
+export const RUNS = new RegExp([
+  `(?<turned>${TURNED}|${TURNED_DEGREES})`, `(?<group>${GROUPS}|${MONEY} ?${AMOUNT})`, `(?<span>${SPAN})`, `(?<unit>${TURNED_UNIT})`,
+  `(?<owner>${TURNED_OWNER})`, `(?<latin>${LATIN})`, `(?<number>${NUMBER})`,
+].join('|'), 'g');
 const PLAIN = new RegExp(`^(?:${LATIN}|${NUMBER})$`);
 
-/** Figures that Unicode would have turned round, and that stand on the page as they are typed. */
-export const isStraight = ({ 0: text, groups }) =>
-  Boolean(groups.group || (groups.span && isRising(text))) && !PLAIN.test(text);
+/** The pieces of a run that has been turned round. */
+const PIECES = new RegExp(`${NUMBER}|.`, 'g');
+export function piecesOf({ 0: text, groups }) {
+  if (groups.owner) return text.match(/^(.*)( )([0-9]{4})( ?)(©)$/).slice(1).filter(Boolean);
+  return groups.turned || groups.span ? text.match(PIECES) : [text];
+}
+
+/**
+ * Figures that Unicode would have turned round, and that stand on the page as they are typed.
+ * @param {RegExpMatchArray} run
+ * @param {number} [rise]  -1 where the larger number comes first, 0 where nobody knows
+ */
+export const isStraight = ({ 0: text, groups }, rise = 1) =>
+  Boolean(groups.group || (groups.span && rise && riseOf(text) === rise)) && !PLAIN.test(text);
+
+/**
+ * Signs that look alike, told apart by what stands beside them. The text keeps its length.
+ *   35 x 45  ×        C• 20, 20 •C  °        i0S  O        1o0  0        Idirak 2021 ①  ©
+ */
+export const mendSigns = (text) => text
+  .replace(/([0-9] )[xX](?= [0-9])/g, '$1×')
+  .replace(/(^|[^A-Za-z])[Cc]( ?)[•*°](?= ?[-±]?[0-9])/g, '$1C$2°')
+  .replace(/([0-9] )[•*°][Cc](?![A-Za-z])/g, '$1°C')
+  .replace(/([0-9])[•°][Cc](?![A-Za-z])/g, '$1°C')
+  .replace(/(^|[^A-Za-z0-9])([A-Za-z]+)0(?=[A-Za-z]+(?![A-Za-z0-9]))/g, '$1$2O')
+  .replace(/(^|[^A-Za-z0-9])([0-9]+)[oO](?=[0-9]+(?![A-Za-z0-9]))/g, (_, before, figures) => `${before}${figures}0`)
+  .replace(/([A-Za-z] (?:19|20)[0-9]{2} ?)①/g, '$1©')
+  .replace(/①(?= ?(?:19|20)[0-9]{2} [A-Za-z])/g, '©');
 
 /**
  * Some typefaces leave so much white on one side of a point or a comma that it looks

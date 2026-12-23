@@ -16,7 +16,7 @@
  * @property {number} to          last step
  */
 
-import { falseSpaces, isRising, isStraight, LATIN_END, ONLY_A_MEASURE, RUNS } from './runs';
+import { BEFORE_OUR_ERA, falseSpaces, IS_NUMBERED, isStraight, LATIN_END, mendSigns, ONLY_A_MEASURE, piecesOf, riseOf, RUNS } from './runs';
 
 /**
  * The letters along the line, left to right (greedy CTC decoding): the best
@@ -59,11 +59,7 @@ const LEADING_NUMBER = /[0-9]+(?:[-.,:/،+][0-9]+)*%?$/;
 /** Unless the line goes on from the one above: then a letter there has turned it.
  * "2003-1935" is such a line; years, pages and grades are given in rising order.
  * So is "2555513-0991", where the area code has to come first, and "22-12-2026". */
-const isTurned = (lead) => {
-  if (/^(?:[0-9]{6,8}-0[0-9]{2,3}|[0-9]{1,2}-[0-9]{1,2}-(?:19|20)[0-9]{2})$/.test(lead)) return true;
-  const [, first, second] = /^([0-9]+)-([0-9]+)$/.exec(lead) ?? [];
-  return first?.length === second?.length && first > second;
-};
+const isTurned = (lead) => riseOf(lead) < 0 || /^[0-9]{1,2}-[0-9]{1,2}-(?:19|20)[0-9]{2}$/.test(lead);
 
 /** A line without a Uyghur letter, unless it begins with the mark that ends the line above. */
 const ALL_LATIN = /^(?![.,:;!?،؛؟/])[^\u0621-\u06d5]*[A-Za-z][^\u0621-\u06d5]*$/;
@@ -87,32 +83,32 @@ const keptStraight = ([first, ...rest]) => [{ ...first, text: LEFT_TO_RIGHT_MARK
  * @returns {T[]}
  */
 export function toReadingOrder(seen) {
-  const line = seen.map((i) => i.text).join('');
+  const line = mendSigns(seen.map((i) => i.text).join(''));
   if (line.length !== seen.length) return [...seen].reverse();
   const isLatin = ALL_LATIN.test(line) && !ONLY_A_MEASURE.test(line);
   const none = falseSpaces(line, isLatin);
-  const items = seen.filter((_, i) => !none.has(i));
+  const items = seen.map((item, i) => (item.text === line[i] ? item : { ...item, text: line[i] })).filter((_, i) => !none.has(i));
   if (isLatin) return items.map(asLatin);
   const text = items.map((i) => i.text).join('');
+  const rise = BEFORE_OUR_ERA.test([...text].reverse().join('')) ? -1 : 1;
+  const isNumbered = (at) => IS_NUMBERED.test(text.slice(0, at));
   const found = LATIN_END.test(text) ? '' : (text.match(LEADING_NUMBER)?.[0] ?? '');
   const last = [...text.matchAll(RUNS)].pop();
   const isInLast = last && isStraight(last) && last.index + last[0].length === text.length && last[0].length > found.length;
-  const lead = isInLast || isTurned(found) ? '' : found;
+  const lead = isInLast || (isTurned(found) && !isNumbered(text.length - found.length)) ? '' : found;
   const end = text.length - lead.length;
   const units = [];
   let at = 0;
-  const take = (length, straight = false) => {
-    const letters = items.slice(at, at + length).map(asLatin);
-    // Nothing comes before the start of the line. A mark there would turn the whole paragraph.
-    units.push(straight && at + length < text.length ? keptStraight(letters) : letters);
-    at += length;
-  };
+  const take = (length) => items.slice(at, (at += length));
   for (const run of text.slice(0, end).matchAll(RUNS)) {
-    while (at < run.index) units.push([items[at++]]);
-    const isTurnedRun = run.groups.degrees || (run.groups.span && !isRising(run[0]));
-    for (const part of isTurnedRun ? run[0].match(/[0-9:]+|./g) : [run[0]]) take(part.length, isStraight(run));
+    while (at < run.index) units.push(take(1));
+    if (isStraight(run, isNumbered(run.index) ? 0 : rise)) {
+      const letters = take(run[0].length).map(asLatin);
+      // Nothing comes before the start of the line. A mark there would turn the whole paragraph.
+      units.push(at < text.length ? keptStraight(letters) : letters);
+    } else for (const piece of piecesOf(run)) units.push(run.groups.turned ? take(piece.length) : take(piece.length).map(asLatin));
   }
-  while (at < end) units.push([items[at++]]);
+  while (at < end) units.push(take(1));
   return [...items.slice(end), ...units.reverse().flat()];
 }
 

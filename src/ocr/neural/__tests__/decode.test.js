@@ -78,8 +78,8 @@ describe('toReadingOrder', () => {
   it('sees that a range was turned by a letter on the line above', () => {
     expect(read('ڭىن )2003-1935')).toBe('1935-2003) نىڭ');
     expect(read('ۇدىتاۋۇلوب %9-8')).toBe('8-9% بولۇۋاتىدۇ');
-    // Not a range, or in rising order already: as it stands.
-    expect(read('ىرىمون 5551-123')).toBe('5551-123 نومىرى');
+    expect(read('ىرىمون 5551-123')).toBe('123-5551 نومىرى');
+    // In rising order already: as it stands.
     expect(read('ۇدىتاۋۇلوب 8-9')).toBe('8-9 بولۇۋاتىدۇ');
   });
 
@@ -113,9 +113,57 @@ describe('toReadingOrder', () => {
       bothRead('22-12-2026', '2026-12-22', '2026-12-22');
       bothRead('18:00-9:30', '9:30-18:00', '9:30-18:00');
       bothRead('18:00 — 9:30', '9:30 — 18:00', '9:30 — 18:00');
-      // Two years before our era, and a score: nothing says they were not turned.
-      expect(read('ىن 1046-1600 ۇئ')).toBe('ئۇ 1600-1046 نى');
-      expect(read('ىن 3-2 ۇئ')).toBe('ئۇ 2-3 نى');
+      // The second year may be a short one, and a month stands behind its year.
+      bothRead('85-1884', '1884-85', '1884-85');
+      bothRead('9-2018', '2018-9', '2018-9');
+      bothRead(')87-581(', ')581-87(', '(581-87)');
+      // Before our era they fall.
+      const era = [...'مىلادىدىن بۇرۇنقى'].reverse().join('');
+      expect(read(`ىن 1046-1600 ${era}`)).toBe('مىلادىدىن بۇرۇنقى 1600-1046 نى');
+      expect(read(`ىن 1600-1046 ${era}`)).toBe(`مىلادىدىن بۇرۇنقى ${MARK}1600-1046 نى`);
+    });
+
+    it('lets other numbers rise as well', () => {
+      bothRead('3-2', '2-3', '2-3');
+      bothRead('5,000-1', '1-5,000', '1-5,000');
+      bothRead('37.2-36.5', '36.5-37.2', '36.5-37.2');
+      bothRead('2000-50', '50-2000', '50-2000');
+      bothRead('7173-586', '586-7173', '586-7173');
+      expect(read(`${[...'قېتىم'].reverse().join('')} 5-3`)).toBe('3-5 قېتىم');
+      // More than two are no range, and a dash between spaces is an empty cell in a table.
+      expect(read('ىن 302-1-5 ۇئ')).toBe('ئۇ 5-1-302 نى');
+      expect(read('ىن 5 - 10 ۇئ')).toBe('ئۇ 10 - 5 نى');
+    });
+
+    it('leaves the number of a picture as it is', () => {
+      const picture = [...'رەسىم'].reverse().join('');
+      // The second picture of the third chapter: at the start of a line nothing has turned it, behind a word a letter has.
+      expect(read(`${picture}-3-2`)).toBe('3-2-رەسىم');
+      expect(read(`${picture}-2-3 ۇئ`)).toBe('ئۇ 3-2-رەسىم');
+    });
+
+    it('puts the sign of the money first', () => {
+      bothRead('12.50¥', '¥12.50', '¥12.50');
+      bothRead('1,200 $', '$ 1,200', '$ 1,200');
+      expect(read('37.50¥ 12.50¥ 3')).toBe('3 ¥12.50 ¥37.50');
+      expect(read('ىن ¥37.50 ¥12.50 3 ۇئ')).toBe(`ئۇ 3 ${MARK}¥12.50 ${MARK}¥37.50 نى`);
+    });
+
+    it('puts the year of a book before its owner', () => {
+      bothRead('Uyghur Soft 2021 ©', '© 2021 Uyghur Soft', '© 2021 Uyghur Soft');
+      expect(read(`${[...'نەشرىيات'].reverse().join('')} 2021 ©`)).toBe('© 2021 نەشرىيات');
+    });
+
+    it('tells signs apart that look alike', () => {
+      expect(read('ىن mm 45 x 35 ۇئ')).toBe('ئۇ 35 × 45 mm نى');
+      expect(read('ىن 35 x 45 mm ۇئ')).toBe(`ئۇ ${MARK}35 × 45 mm نى`);
+      expect(read('ىن C• 100 ۇئ')).toBe('ئۇ 100 °C نى');
+      expect(read('ىن 1o0 •c ۇئ')).toBe(`ئۇ ${MARK}100 °C نى`);
+      expect(read('ىن i0S 15 ۇئ')).toBe('ئۇ iOS 15 نى');
+      expect(read('Uyghur Soft 2021 ①')).toBe('Uyghur Soft 2021 ©');
+      // Codes and variables stay as they are.
+      expect(read('ىن aB3x0_K ۇئ')).toBe('ئۇ aB3x0_K نى');
+      expect(read('5x + 3 = 0')).toBe('5x + 3 = 0');
     });
 
     it('puts a unit behind its number', () => {
@@ -133,6 +181,9 @@ describe('toReadingOrder', () => {
     it('gives sums back as they are said', () => {
       bothRead('8 = 3 + 5', '5 + 3 = 8', '5 + 3 = 8');
       bothRead('48 = 4 × 12', '12 × 4 = 48', '12 × 4 = 48');
+      bothRead('5=5-10', '10-5=5', '10-5=5');
+      bothRead('36 = 3 × )7 + 5(', ')5 + 7( × 3 = 36', '(5 + 7) × 3 = 36');
+      bothRead('9 = 81√', '√81 = 9', '√81 = 9');
       expect(read('ىن x = 5y - 3 ۇئ')).toBe('ئۇ x = 5y - 3 نى');
       // The reader names this sign, too, as it stands in Uyghur text.
       expect(read('ىن x < 5 ۇئ')).toBe('ئۇ x > 5 نى');
