@@ -297,3 +297,23 @@ describe('a newspaper with narrow columns', () => {
     expect(text(page)).toEqual(inOrder(page));
   });
 });
+
+describe('a table with text below it', () => {
+  // A timetable without borders: five columns, and under it a heading and two notes.
+  // In both notes a space stands just under the white between the second column and the third.
+  const cells = [[860, 920], [660, 725], [420, 480], [265, 327], [126, 140]];
+  const table = Array.from({ length: 7 }, (_, i) => cells.map((cell) => row([cell], 270 + 50 * i, { height: 24 }))).flat();
+  const heading = row([[840, 935], [740, 832]], 636, { height: 26 });
+  const notes = [
+    row([[915, 935], [800, 907], [690, 792], [600, 682], [518, 592], [420, 508], [300, 412], [182, 292]], 683, { height: 24 }),
+    row([[915, 935], [830, 907], [700, 822], [610, 692], [520, 602], [450, 510], [382, 442]], 731, { height: 24 }),
+  ];
+
+  it('is not taken for two columns of text', () => {
+    const boxes = [...table, heading, ...notes];
+    expect(cutAtGutters(boxes)).toHaveLength(boxes.length);
+    const { columns, rows } = readingOrder(boxes);
+    expect(columns).toBe(1);
+    expect(rows.map(({ items }) => items.length)).toEqual([5, 5, 5, 5, 5, 5, 5, 1, 1, 1]);
+  });
+});

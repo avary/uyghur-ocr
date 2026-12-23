@@ -101,3 +101,4 @@ The app adds what the network does not know (`src/ocr/neural/`): a list of 60,00
 words, which letters follow each other, and what the page itself shows. A typeface
 it was never taught makes the network repeat the same mistake all over a page. The
 words it got right show which, and the page is searched once more with that in mind.
+The less sure the network is of the letters of a page, the more the list counts there.

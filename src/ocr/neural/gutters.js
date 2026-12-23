@@ -56,6 +56,9 @@ const TALL_GUTTERS = [[9, 0.3], [12, 0.2]];
 const LOW_GUTTER = [6, 0.5];
 const NARROWEST = 0.2;
 
+/** Through this many rows white this wide is never there by chance. It has a say about narrow gutters. */
+const WIDE_GUTTER = [5, 1.5];
+
 /** Beyond something that interrupts it, like a stain, a gutter goes on: so many
  * rows are enough there, no more than so many line heights further on. */
 const GOES_ON = 3;
@@ -103,6 +106,9 @@ const PART = 0.7;
  * numbers of a list, if the white behind them is no wider than this share of the gutter. */
 const NUMBERS = 3;
 const BEHIND_NUMBERS = 0.85;
+
+/** Two gutters are of the same table if they share so much of their height. */
+const SAME_ROWS = 0.7;
 
 /** Where at least this share of the lines has a printed line above or below, it is the
  * border of their cells. In practice tables 80% had one, elsewhere under 1%. */
@@ -158,9 +164,10 @@ export function tallGutters(ink) {
   /** Which of these stand between lines of text, given all that is known? */
   const judged = (some, all) => {
     const alone = some.filter((gutter) => !all.some((g) => isPartOf(words, gutter, g))).map((gutter) => ({ ...gutter, ...judge(words, gutter, all) }));
-    // Those of one table begin and end on the same rows. Where half of them stand between cells, the others do, too.
+    // Those of one table run through the same rows, or nearly: one may go on into the text below. Where half of
+    // them stand between cells, the others do, too.
     return alone.map(({ hasNumbers: _, ...gutter }) => {
-      const together = alone.filter((g) => Math.abs(g.top - gutter.top) < usual && Math.abs(g.bottom - gutter.bottom) < usual
+      const together = alone.filter((g) => overlap(rangeOf(g), rangeOf(gutter)) >= SAME_ROWS * Math.max(g.bottom - g.top, gutter.bottom - gutter.top)
         && !(g.hasNumbers && isBehindNumbers(g, gutter)));
       return { ...gutter, isText: gutter.isText && 2 * together.filter((g) => g.isText).length > together.length };
     });
@@ -168,7 +175,11 @@ export function tallGutters(ink) {
 
   const tall = [];
   for (const [rows, width] of TALL_GUTTERS) strips(width, tall, (gutter) => { if (gutter.rows >= rows) tall.push(gutter); });
-  const gutters = judged(tall, tall);
+  // A space in the text below a table may stand under the white between two of its columns, and
+  // the two together are taller than the others of the table. These show what it is.
+  const wide = [];
+  strips(WIDE_GUTTER[1], tall, (gutter) => { if (gutter.rows >= WIDE_GUTTER[0]) wide.push(gutter); });
+  const gutters = judged(tall, [...tall, ...wide]);
   // In lines with wide spaces some of the lower ones are there by chance. They must have no say about the others.
   const all = [...gutters];
   strips(LOW_GUTTER[1], all, (gutter) => { if (gutter.rows >= LOW_GUTTER[0]) all.push(gutter); });
@@ -231,6 +242,7 @@ export function followWhite(words, start, space, least) {
 }
 
 const widthOf = ({ from, to }) => to - from;
+const rangeOf = ({ top, bottom }) => ({ from: top, to: bottom });
 const lengthsOf = (rows) => rows.map((row) => Math.max(...row.map((line) => line.x1)) - Math.min(...row.map((line) => line.x0)));
 
 /** In how many of the rows of a gutter is there text between it and another strip? */

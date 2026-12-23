@@ -53,9 +53,10 @@ Words read wrongly, on the same pictures for every tool ([all results, and how t
 | Photo of an open book | **0.3%** | 24.9% | 27.5% | 32.3% |
 | Newspaper sheet, five columns | **0.4%** | 91.5% | 77.1% | 75.5% |
 | Decorative typefaces, for titles and covers | **17.3%** | 47.5% | 84.8% | 77.1% |
-| Photo of a word on a sign | **10%** | over 100% | over 100% | 100% |
+| Everyday papers: invoice, timetable, school book | **3.6%** | 40.8% | 48.3% | 52.2% |
+| Photo of a word on a sign | **6%** | over 100% | over 100% | 100% |
 
-Measured on 22 December 2026, on pictures no tool had read before. Our reader has learned from some of them since, and gets fewer words wrong on those now. A word with one wrong letter is a wrong word; over 100% means that a tool wrote more words than there are. On the newspaper the tools with Tesseract read most of the words, but across the columns.
+Measured on 22 and 23 December 2026, on pictures no tool had read before. Our reader has had more lessons since the first of them, and gets fewer words wrong on those now: of the words in decorative typefaces 9% instead of 17%. A word with one wrong letter is a wrong word; over 100% means that a tool wrote more words than there are. On the newspaper the tools with Tesseract read most of the words, but across the columns.
 
 One photo of a book, four tools. Words read wrongly or left out are red:
 
@@ -70,7 +71,7 @@ Two readers are at work, each built on somebody's gift:
 
 A smaller benchmark, [bench/](bench/README.md), runs with one command (`npm run bench`) and also measures the correction engine. To measure real books, newspapers and phone photos, follow [docs/real-scan-benchmark.md](docs/real-scan-benchmark.md).
 
-Known weak spots: shop signs and other decorative lettering, very small print, and handwriting, which it was not made for.
+Known weak spots: decorative lettering, very small print, and Chinese or Cyrillic letters inside a Uyghur text. It was not made for handwriting.
 
 ## Open data
 

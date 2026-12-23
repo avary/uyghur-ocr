@@ -26,8 +26,9 @@ maintained by one person, and speed depends on time and funding.
 3. **Train the line reader further** on part of it, test on pages it has never
    seen, and publish the model if it beats the current one. The way to train is
    ready and runs on an ordinary computer ([how](training/line-reader/)).
-4. **Signs and decorative lettering**: the current weak spot. Of 100 photographed
-   sign words 9 are still read wrongly.
+4. **Decorative lettering**: the current weak spot. In typefaces made for covers and
+   headlines one word in eleven is still read wrongly, and 3 of 100 photographed
+   sign words.
 5. **Mixed pages:** Uyghur with Chinese or Russian in the same line, and handwriting.
    The line reader knows Uyghur and Latin letters, digits and common signs, but no
    Chinese and no Cyrillic.
