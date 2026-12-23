@@ -164,8 +164,15 @@ describe('toReadingOrder', () => {
       expect(read('ىن C• 100 ۇئ')).toBe('ئۇ 100 °C نى');
       expect(read('ىن 1o0 •c ۇئ')).toBe(`ئۇ ${MARK}100 °C نى`);
       expect(read('ىن i0S 15 ۇئ')).toBe('ئۇ iOS 15 نى');
+      expect(read('240 + 3 = 80')).toBe('240 ÷ 3 = 80');
+      expect(read('ىن 7 = 8 + 56 ۇئ')).toBe('ئۇ 56 ÷ 8 = 7 نى');
       expect(read('Uyghur Soft 2021 ①')).toBe('© 2021 Uyghur Soft');
       expect(read('ىن Cm 6 ۇئ')).toBe('ئۇ 6 cm نى');
+      expect(read('ىن C” 100 ۇئ')).toBe('ئۇ 100 °C نى');
+      expect(read('ىن v 22o ۇئ')).toBe('ئۇ 220 V نى');
+      expect(read('ىن 220 v ۇئ')).toBe(`ئۇ ${MARK}220 V نى`);
+      expect(read('ىن km/h 8o ۇئ')).toBe('ئۇ 80 km/h نى');
+      expect(read('1P: 192.168.0.1')).toBe('IP: 192.168.0.1');
       expect(read('ىن 6 Cm ۇئ')).toBe(`ئۇ ${MARK}6 cm نى`);
       // Codes and variables stay as they are.
       expect(read('ىن aB3x0_K ۇئ')).toBe('ئۇ aB3x0_K نى');

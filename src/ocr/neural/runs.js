@@ -143,17 +143,38 @@ export const isStraight = ({ 0: text, groups }, rise = 1) =>
   Boolean(groups.group || (groups.span && rise && riseOf(text) === rise)) && !PLAIN.test(text);
 
 /**
+/** Of 240 + 3 = 80 only the sign can be wrong: 240 ÷ 3 is 80. On the page the sum may run from right to left. */
+const WITH_A_PLUS = /([0-9]+)( ?)\+( ?)([0-9]+)( ?= ?)([0-9]+)|([0-9]+)( ?= ?)([0-9]+)( ?)\+( ?)([0-9]+)/g;
+function mendSum(sum, ...parts) {
+  const isTurned = parts[0] === undefined;
+  const [divisor, first, result] = (isTurned ? [parts[8], parts[11], parts[6]] : [parts[3], parts[0], parts[5]]).map(Number);
+  const isRight = first + divisor === result;
+  return !isRight && divisor > 1 && first === divisor * result ? sum.replace('+', '÷') : sum;
+}
+
+const ZERO = (_, before, figures) => `${before}${figures}0`;
+const LARGE = (_, before, letter) => before + letter.toUpperCase();
+
+/**
  * Signs that look alike, told apart by what stands beside them. The text keeps its length.
- *   35 x 45  ×     C• 20, 20 •C  °     5 Cm  c     i0S  O     1o0  0     Idirak 2021 ①  ©
+ *   35 x 45  ×     C• 20, 20 •C  °     5 Cm  c     i0S  O     1o0, 8o  0     Idirak 2021 ①  ©
+ *   220 v  V       1P: 192.168.0.1  I      240 + 3 = 80  ÷
  */
 export const mendSigns = (text) => text
+  .replace(WITH_A_PLUS, mendSum)
   .replace(/([0-9] )[xX](?= [0-9])/g, '$1×')
+  .replace(/(^|[^A-Za-z0-9])([0-9]+)[oO](?=[0-9]+(?![A-Za-z0-9])| (?:km|kg|cm|mm|m|g|V|W|v|w)(?![A-Za-z]))/g, ZERO)
+  .replace(/((?:^|[^A-Za-z])(?:km\/h|kg|km|cm|mm|m|g|V|W|v|w) )([0-9]+)[oO](?![A-Za-z0-9])/g, ZERO)
+  // A volt and a watt are named after people, and have large letters. "v = 80" is a speed.
+  .replace(/([0-9] )([vw])(?![A-Za-z0-9]| ?=)/g, LARGE)
+  .replace(/(^|[^A-Za-z0-9=] |[^A-Za-z0-9= ])([vw])(?= [0-9]+(?:[.,][0-9]+)?(?![0-9]| ?[=A-Za-z+×÷*/-]))/g, LARGE)
+  .replace(/(^|[^A-Za-z0-9])1P(?=:? ?[0-9]{1,3}\.[0-9]{1,3}\.)/g, '$1IP')
   .replace(/([0-9] ?)C(?=m(?![A-Za-z]))|(^|[^A-Za-z])C(?=m[²³]? [0-9])/g, (_, number = '', before = '') => `${number}${before}c`)
   .replace(/(^|[^A-Za-z])[Cc]( ?)[•*°](?= ?[-±]?[0-9])/g, '$1C$2°')
+  .replace(/(^|[^A-Za-z«»“”"])C[«»“”"'’](?= [-±]?[0-9]{1,4}(?![0-9]))/g, '$1C°')
   .replace(/([0-9] )[•*°][Cc](?![A-Za-z])/g, '$1°C')
   .replace(/([0-9])[•°][Cc](?![A-Za-z])/g, '$1°C')
   .replace(/(^|[^A-Za-z0-9])([A-Za-z]+)0(?=[A-Za-z]+(?![A-Za-z0-9]))/g, '$1$2O')
-  .replace(/(^|[^A-Za-z0-9])([0-9]+)[oO](?=[0-9]+(?![A-Za-z0-9]))/g, (_, before, figures) => `${before}${figures}0`)
   .replace(/([A-Za-z] (?:19|20)[0-9]{2} ?)①/g, '$1©')
   .replace(/①(?= ?(?:19|20)[0-9]{2} [A-Za-z])/g, '©');
 
