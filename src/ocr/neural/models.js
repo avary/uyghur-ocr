@@ -10,10 +10,10 @@
 export const FINDER = 'line-finder-202612.onnx';
 
 /** Reads a line: PaddleOCR's small Arabic-script reader, taught Uyghur (training/). */
-export const LINE_READER = 'uyghur-line-202612.onnx';
+export const LINE_READER = 'uyghur-line-202612b.onnx';
 
 /** The characters the line reader knows, in the order of its answers. */
-export const LETTERS = 'uyghur-line-202612.json';
+export const LETTERS = 'uyghur-line-202612b.json';
 
 /** Folder of public/ that holds them. */
 export const MODEL_FOLDER = '/models';

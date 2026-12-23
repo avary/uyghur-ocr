@@ -26,9 +26,8 @@ WIDTHS = [96, 144, 192, 256, 320, 400, 512, 640, 800, 960, 1152, 1344, 1536, 179
 BATCH = 15360                                       # pixels along the lines of one batch
 MIX = {'print': .44, 'sign': .30, 'photo': .26}
 
-# Characters the network has no answer for are taught as the nearest one it has.
-SAME = str.maketrans({'‹': '«', '›': '»', '“': '"', '”': '"', '„': '"', '’': "'", '‘': "'", '—': '-', '–': '-', '−': '-',
-                      'ـ': None, '\u200c': None, '\u200f': None, '\u200e': None, 'ی': 'ى'})
+# Signs that look alike, or mean the same, get the same answer.
+SAME = str.maketrans({**dict.fromkeys('●■◆★▪►○◇', '•'), '…': '...', '„': '"', '’': "'", '‘': "'", '–': '-', '−': '-', 'ـ': None, '\u200c': None, '\u200f': None, '\u200e': None, 'ی': 'ى'})
 
 
 class Alphabet:
@@ -37,17 +36,25 @@ class Alphabet:
 
     def encode(self, text):
         """The answers the reader should give, from left to right; None if it cannot."""
-        text = ' '.join(text.split())
-        if any(c not in self.number for c in text):
-            text = text.translate(SAME)
-        if not text or any(c not in self.number for c in text):
+        text = f" {' '.join(text.split())} ".replace(' – ', ' — ').strip().translate(SAME)
+        letters = shown(text).replace('℃', '°C') if text else ''
+        if not letters or any(c not in self.number for c in letters):
             return None
-        return [self.number[c] for c in shown(text)]
+        return [self.number[c] for c in letters]
 
 
-def sign_photos(folder, name='train-real'):
-    """[(picture file, word)] of the real photos."""
-    rows = [row.rstrip('\n').split('\t') for row in open(f'{folder}/{name}-label.txt', encoding='utf8')]
+def mended_words():
+    """{photo: the word that is really on it}; an empty one where the photo should be left out."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mended-labels.tsv'), encoding='utf8') as file:
+        return dict(row.rstrip('\n').split('\t') for row in file)
+
+
+def sign_photos(folder):
+    """[(picture file, word)] of the real photos. One in five has the word of another photo in the dataset."""
+    with open(f'{folder}/train-real-label.txt', encoding='utf8') as file:
+        rows = [row.rstrip('\n').split('\t') for row in file]
+    mended = mended_words()
+    rows = [(path, mended.get(os.path.basename(path)[:-4], word)) for path, word in rows]
     return [(f'{folder}/{path}', word) for path, word in rows if word and '<' not in word]
 
 
@@ -108,14 +115,15 @@ def checks(args, alphabet):
     """Real photos of words, and print in fonts, that are never taught."""
     r, n, fonts = random.Random(77), np.random.default_rng(77), draw.Fonts(args.fonts)
     photos = [(cv2.imread(path), alphabet.encode(word)) for path, word in sign_photos(args.signs) if held_back(word)]
-    texts, lines = draw.Texts(args.sentences, ['-']), []
-    while len(lines) < 160:
-        text = texts.line(r)
-        image, answers = draw.paper(text, r, n, fonts, fonts.checks), alphabet.encode(text)
-        if image is not None and answers:
-            lines.append((image, answers))
-    return {kind: sorted(((to_height(image, STRETCH), answers) for image, answers in found if answers), key=lambda a: a[0].shape[1])
-            for kind, found in {'photos': photos, 'print': lines}.items()}
+    texts, found = draw.Texts(args.sentences, ['-']), {'photos': photos, 'print': [], 'covers': [], 'figures': []}
+    for kind, names in ('print', fonts.checks), ('covers', fonts.cover_checks), ('figures', fonts.checks):
+        while len(found[kind]) < 160:
+            text = texts.figures(r) if kind == 'figures' else texts.line(r)
+            image, answers = draw.paper(text, r, n, fonts, names), alphabet.encode(text)
+            if image is not None and answers:
+                found[kind].append((image, answers))
+    return {kind: sorted(((to_height(image, STRETCH), answers) for image, answers in lessons if answers), key=lambda a: a[0].shape[1])
+            for kind, lessons in found.items()}
 
 
 def distance(a, b):

@@ -9,7 +9,7 @@ Third-party material included here keeps its own license:
   Uyghur Dependency Treebank
   (https://github.com/UniversalDependencies/UD_Uyghur-UDT), CC BY-SA 4.0.
 - public/fonts/ALKATIP Gezit.ttf is distributed under its author's terms.
-- public/models/line-finder-202612.onnx and uyghur-line-202612.onnx are two
+- public/models/line-finder-202612.onnx and uyghur-line-202612b.onnx are two
   networks by the PaddleOCR team (Apache License 2.0). The second was changed:
   taught Uyghur for this project. See public/models/ATTRIBUTION.txt and
   public/models/LICENSE-APACHE-2.0.txt.

@@ -20,7 +20,8 @@ import network as net
 # The published network knows 747 characters: the Arabic letters of many
 # languages, accented Latin, Greek, all sorts of signs. Only these are kept.
 KEEP = set('ئابپتجچخدرزژسشغفقكگڭلمنھوۇۆۈۋېىيەھ' '،؛؟«»' '0123456789'
-           'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' ' .,:;!?()[]"\'%+-=/&@#*_№•°$€'
+           'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' 'ëöüéËÖÜÉ' ' .,:;!?()[]"\'%+-=/&@#*_№•°$€¥'
+           '—“”‹›<>×÷±≈≠≤≥√π~§¹²³©®·□' '①②③④⑤⑥⑦⑧⑨⑩'
            'آأإةءؤحذصضطظعهيىکی')
 
 

@@ -15,6 +15,9 @@ import numpy as np
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
+from everyday import BULLETS, CIRCLED, everyday, in_latin
+from order import LATIN_LINE
+
 cv2.setNumThreads(1)
 
 # Fonts are not in this repository. NAME*3 is drawn three times as often as
@@ -36,10 +39,16 @@ UKIJSaet UKIJTitle UKIJTiken UKIJKuYol UKIJTzNeqish Nurjanbay_Kosh_karak Nurjanb
 google/NotoNastaliqUrdu_wght_ UKIJEsBold*3 UKIJEsQ*2 UKIJTuzBold*3 UKIJTuzBB*2 UKIJTzTrBold*2 UKIJSlsTom*2
 UKIJInichkeb*2 UKIJTuT*3 UKIJKesmeTuz-b*2 UKIJNsqb*2 UKIJEsT*2 UKIJTuz*2 google/NotoSansArabic_wdth_wght_
 google/IBMPlexSansArabic-Bold*2 google/Lateef-Bold google/Mirza-Bold google/NotoKufiArabic_wght_*2 google/Kufam_wght_'''
+# Typefaces for covers and headlines, where letters look least like those of a book.
+COVERS = '''
+Aral Barag Bayawan Bulak Eyik GTA Giganit Kala Kaser*2 Kasrak*2 Kesme*2 Kirlik2 Korkam Prulax Saray*2 Sehiz Sidam Sukut Tax
+Tom Uqkun Wahima Xamal*2 Xirin*2 Yarkin Yol istil krilik UKIJChechek UKIJDiK UKIJElipbe-b UKIJEsN UKIJKa3D UKIJMejn
+UKIJNsqZB*2 Nurjanbay_Uzgul_Font*2 UKIJKuYol UKIJKuChi UKIJQolyazma UKIJQol_Tez UKIJQol_Tuz UKIJQol_Yantu UKIJRu UKIJJunu'''
 # Never drawn for a lesson. These are for the checks along the way; the fonts
 # named in bench/compare/make-pages.mjs are left for the comparison in
 # docs/ocr-comparison.md.
 CHECKS = 'UKIJQara UKIJQara-b UKIJTor'
+COVER_CHECKS = 'Almas Bilik Hayat'
 
 # Letters that join to the one after them.
 JOINING = set('ئبپتجچخسشغفقكگڭلمنھىيې')
@@ -56,8 +65,9 @@ def chance(r, p):
 
 class Fonts:
     def __init__(self, folder):
-        self.folder, self.open, self.strokes = folder, {}, {}
-        self.print, self.signs, self.checks = (self.listed(names) for names in (PRINT, SIGNS, CHECKS))
+        self.folder, self.open, self.known = folder, {}, {}
+        self.print, self.signs, self.covers, self.checks, self.cover_checks = (
+            self.listed(names) for names in (PRINT, SIGNS, COVERS, CHECKS, COVER_CHECKS))
 
     def listed(self, names):
         paths = []
@@ -83,7 +93,9 @@ class Fonts:
         return self.open[path, size]
 
     def drawn(self, text, path, size):
-        """Letters white on black in a tight frame, or None where there is nothing to see."""
+        """Letters white on black in a tight frame, or None where there is nothing to see or a letter is missing."""
+        if not self.has(path, text):
+            return None
         font = self.get(path, size)
         x0, y0, x1, y1 = font.getbbox(text, direction='rtl', language='ug')
         if x1 - x0 < 3 or y1 - y0 < 3 or x1 - x0 > 5000:
@@ -95,7 +107,7 @@ class Fonts:
     def drawn_loosely(self, text, path, size, r):
         """The same with wide gaps inside words and narrow ones between them, or None. In many Uyghur
         typefaces the two are nearly alike, and a reader that trusts them cuts words in two."""
-        if re.search('[A-Za-z0-9]', text):
+        if re.search('[A-Za-z0-9]', text) or not self.has(path, text):
             return None
         font = self.get(path, size)
         inside, even = r.triangular(0, .16, .03) * size, chance(r, .6)
@@ -119,12 +131,12 @@ class Fonts:
             return None
         return letters[max(0, rows[0] - 4):rows[-1] + 5, max(0, columns[0] - 4):columns[-1] + 5]
 
-    def stretches(self, path):
-        """Does the typeface have the connecting stroke? Without it an empty box would be drawn."""
-        if path not in self.strokes:
+    def has(self, path, text):
+        """Does the typeface have all these characters? An empty box would be drawn for the others."""
+        if path not in self.known:
             with TTFont(path, lazy=True) as file:
-                self.strokes[path] = ord('ـ') in file.getBestCmap()
-        return self.strokes[path]
+                self.known[path] = {chr(c) for c in file.getBestCmap()} | set(' ' + LATIN_LINE)
+        return self.known[path].issuperset(text)
 
 
 class Texts:
@@ -159,6 +171,10 @@ class Texts:
 
     def line(self, r):
         """A piece of running text, 8 to 95 letters, now and then with a number or brackets."""
+        if chance(r, .07):
+            return self.figures(r)
+        if chance(r, .02):
+            return LATIN_LINE.format(self.latin_line(r))
         words = self.passage(r).split(' ')
         length = r.randint(8, 95)
         at = r.randrange(len(words))
@@ -166,21 +182,49 @@ class Texts:
         while at + 1 < len(words) and len(' '.join(line)) + len(words[at + 1]) < length:
             at += 1
             line.append(words[at])
-        if chance(r, .10):
+        for _ in range(r.choice((0, 0, 0, 0, 0, 0, 0, 1, 1, 2))):
             line.insert(r.randint(0, len(line)), self.extra(r))
-        if chance(r, .03):
-            i = r.randrange(len(line))
-            line[i] = r.choice(('«{}»', '({})', '“{}”', '[{}]', '‹{}›', '"{}"')).format(line[i])
-        return ' '.join(line)
+        i = r.randrange(len(line))
+        if chance(r, .03):                                      # there is a note to this word
+            line[i] += r.choice(CIRCLED + '¹²³')
+        elif chance(r, .01):                                    # the names of a foreigner
+            line[i] += r.choice(('·', ' · ')) + r.choice(self.words)
+        elif chance(r, .05):
+            line[i] = r.choice(('«{}»', '({})', '“{}”', '“{}”', '[{}]', '‹{}›', '"{}"')).format(line[i])
+        if chance(r, .04):
+            line.insert(0, r.choice(BULLETS + CIRCLED))
+        return as_printed(' '.join(line), r)
+
+    def figures(self, r):
+        """A line full of figures, as in adverts, letterheads, price lists and school books."""
+        pieces = [everyday(r, self.latin) for _ in range(r.choice((1, 1, 2, 2, 3)))]
+        if chance(r, .4):
+            pieces.insert(r.randint(0, len(pieces)), r.choice(self.words))
+        while len(line := r.choice(('، ', '، ', ' ', '؛ ', ', ')).join(pieces)) > 95 and len(pieces) > 1:
+            pieces.pop()
+        return line
+
+    def latin_line(self, r):
+        """A line in Latin letters: Uyghur written with them, or words of English and none."""
+        if chance(r, .5):
+            words = [in_latin(word) for word in r.choice(self.sentences).split(' ')]
+            at = r.randrange(len(words))
+            words = words[at:at + r.randint(2, 12)]
+        else:
+            words = [self.latin(r) if chance(r, .3) else r.choice(LATIN) for _ in range(r.randint(2, 12))]
+        line = ' '.join(words)[:95].strip()
+        for mark, latin in zip('،؛؟', ',;?'):
+            line = line.replace(mark, latin)
+        return line[:1].upper() + line[1:] + r.choice(('', '', '.', ','))
 
     def short(self, r):
         """What stands on a sign: a word, sometimes a few."""
         k = r.random()
         if k < .42:
             return r.choice(self.sign_words)
-        if k < .80:
+        if k < .78:
             return r.choice(self.words)
-        if k < .95:
+        if k < .92:
             words = r.choice(self.sentences).split(' ')
             at = r.randrange(len(words))
             return ' '.join(words[at:at + r.randint(2, 4)])
@@ -188,6 +232,9 @@ class Texts:
 
     def extra(self, r):
         """Dates, page numbers, prices, telephone numbers, Latin words."""
+        if chance(r, .6):
+            return everyday(r, self.latin)
+
         def n(low, high):
             return str(r.randint(low, high))
         return r.choice([
@@ -204,7 +251,9 @@ class Texts:
 
     def latin(self, r):
         word = r.choice(LATIN)
-        if chance(r, .3):                                       # a name nobody has heard of
+        if chance(r, .3):                                       # Uyghur in Latin letters
+            word = in_latin(r.choice(self.words))
+        elif chance(r, .4):                                     # a name nobody has heard of
             word = ''.join(r.choice('bcdfghjklmnpqrstvwxyz') + r.choice('aeiou') for _ in range(r.randint(1, 4)))
             word += r.choice(('', '', 'n', 's', 'r'))
         k = r.random()
@@ -212,6 +261,18 @@ class Texts:
         if chance(r, .25):
             word += r.choice((' ', '-', '.', '')) + (r.choice(LATIN) if chance(r, .5) else str(r.randint(1, 2030)))
         return word
+
+
+def as_printed(line, r):
+    """Our sentences have a hyphen for every dash and one kind of quotation marks. Books have others."""
+    if chance(r, .6):
+        dash = r.choice('———–')
+        line = re.sub('(?<![0-9]) - |^- ', lambda m: m[0].replace('-', dash), line)
+    if chance(r, .5):
+        line = line.replace('...', '…')
+    if line.count('"') == 2 and chance(r, .6):
+        line = line.replace('"', '“', 1).replace('"', '”')
+    return line
 
 
 # --- What can happen to a picture ---------------------------------------------
@@ -319,18 +380,45 @@ def paper(text, r, n, fonts, names=None):
 
 def typeset(text, r, fonts, size):
     """A line as books have them: stretched to the edge of its column, badly spaced, slanted, or bent."""
-    path = r.choice(fonts.print)
-    if chance(r, .10) and fonts.stretches(path):
+    path = r.choice(fonts.covers if chance(r, .34) else fonts.print)
+    if chance(r, .10) and fonts.has(path, 'ـ'):
         text = ' '.join(longer(word, r) if chance(r, .35) else word for word in text.split(' '))
     wide = spaced(text, r)
     letters = fonts.drawn_loosely(text, path, size, r) if wide == text and chance(r, .34) else None
     if letters is None:
         letters = fonts.drawn(wide, path, size)
+    if letters is not None and chance(r, .22):
+        letters = reshaped(letters, r, size)
     if letters is not None and chance(r, .06):
         letters = slanted(letters, r)
     if letters is not None and letters.shape[1] > 5 * size and chance(r, .16):
         letters = bent(letters, r, size)
     return letters
+
+
+def reshaped(letters, r, size):
+    """The same letters as another typeface might have them: taller or flatter, wide here and narrow
+    there, heavier or lighter. There are more typefaces in the world than we can show."""
+    h, w = letters.shape
+    rows, columns = np.arange(h, dtype='float32'), np.arange(w, dtype='float32')
+    if chance(r, .65):
+        rows = uneven(h, r, r.randint(2, 4), .6, 1.6)
+    if chance(r, .45):
+        columns = uneven(w, r, max(2, w // size), .7, 1.4)
+    letters = cv2.remap(letters, np.repeat(columns[None], len(rows), 0), np.repeat(rows[:, None], len(columns), 1), cv2.INTER_LINEAR)
+    if chance(r, .6):                                           # broad strokes may be thin the other way
+        thick = [max(1, round(r.uniform(0, .055) * size)) for _ in range(2)]
+        shape = cv2.getStructuringElement(cv2.MORPH_ELLIPSE if chance(r, .5) else cv2.MORPH_RECT, thick)
+        light = size > 30 and max(thick) < .035 * size and chance(r, .5)
+        letters = cv2.erode(letters, shape) if light else cv2.dilate(letters, shape)
+    return letters
+
+
+def uneven(length, r, parts, least, most):
+    """Where to look for each pixel when some parts are stretched and others pressed together."""
+    ends = np.linspace(0, length - 1, parts + 1)
+    moved = np.concatenate([[0], np.cumsum(np.diff(ends) * [r.uniform(least, most) for _ in range(parts)])])
+    return np.interp(np.arange(max(4, int(moved[-1]) + 1)), moved, ends).astype('float32')
 
 
 def slanted(letters, r):
@@ -440,8 +528,8 @@ def longer(word, r):
 
 def sign(text, r, n, fonts, backgrounds):
     """A word on a shop sign, a poster or a screen."""
-    path = r.choice(fonts.signs)
-    if chance(r, .16) and fonts.stretches(path):
+    path = r.choice(fonts.covers if chance(r, .3) else fonts.signs)
+    if chance(r, .16) and fonts.has(path, 'ـ'):
         text = ' '.join(longer(word, r) for word in text.split(' '))
     size = r.randint(34, 72)
     letters = fonts.drawn(text, path, size)
@@ -449,6 +537,8 @@ def sign(text, r, n, fonts, backgrounds):
         return None
     if chance(r, .3):                                           # wide or narrow letters
         letters = cv2.resize(letters, (int(letters.shape[1] * r.uniform(.7, 1.5)), letters.shape[0]))
+    if chance(r, .15):
+        letters = reshaped(letters, r, size)
     h, w = letters.shape
     top, bottom, left, right = (int(r.uniform(.02, .45) * h) for _ in range(4))
     H, W = h + top + bottom, w + left + right
