@@ -175,7 +175,7 @@ export function createReader({ ort, finder, lines, classes, spelling = null }) {
     async again(page) {
       const habits = habitsOf(page, classes, spelling);
       return habits && page.map((line) => placed(
-        likeliestLetters(scoresOf(line, classes, habits.letters), line.steps, classes, spelling, { space: habits.space }), line,
+        likeliestLetters(scoresOf(line, classes, habits.letters), line.steps, classes, spelling, { space: habits.space, doubt: habits.doubt }), line,
       ));
     },
 

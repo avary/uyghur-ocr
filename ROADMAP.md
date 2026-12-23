@@ -28,8 +28,9 @@ maintained by one person, and speed depends on time and funding.
    ready and runs on an ordinary computer ([how](training/line-reader/)).
 4. **Signs and decorative lettering**: the current weak spot. Of 100 photographed
    sign words 9 are still read wrongly.
-5. **Mixed pages:** Uyghur with Chinese, English or Russian in the same line, and
-   handwriting. The line reader knows Uyghur letters, Latin letters and digits only.
+5. **Mixed pages:** Uyghur with Chinese or Russian in the same line, and handwriting.
+   The line reader knows Uyghur and Latin letters, digits and common signs, but no
+   Chinese and no Cyrillic.
 
 ## What funding pays for
 

@@ -10,13 +10,14 @@ import { isLatin } from './runs';
 import { isLetter } from './spelling';
 
 /** Readings kept side by side. */
-const WIDTH = 12;
+const WIDTH = 24;
 
 /** A letter less likely than this at a step is not considered there. */
 const MIN_CHANCE = 1e-3;
 
-/** Weight of spelling against the picture. */
+/** Weight of spelling against the picture, and on a page where the network is far from sure of its letters. */
 const SPELLING = 0.3;
+const SPELLING_IN_DOUBT = 0.5;
 
 /** What every letter earns: spelling makes each one cost something, and without
  * this the search would leave out letters it can hardly see. */
@@ -56,7 +57,7 @@ const kindOf = (character) => {
  * @returns {import('./decode').SeenLetter[]}  left to right
  */
 export function likeliestLetters(scores, steps, classes, spelling, {
-  width = WIDTH, weight = SPELLING, bonus = LETTER, space = SPACE, wordBonus = WORD, minChance = MIN_CHANCE,
+  width = WIDTH, doubt = 0, weight = SPELLING + doubt * (SPELLING_IN_DOUBT - SPELLING), bonus = LETTER, space = SPACE, wordBonus = WORD, minChance = MIN_CHANCE,
   minSpace = Math.max(minChance, MIN_SPACE * Math.min(1, Math.exp(-space))),
 } = {}) {
   const count = scores.length / steps;

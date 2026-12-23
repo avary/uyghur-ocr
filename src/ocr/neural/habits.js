@@ -10,6 +10,8 @@
  * other letter in one place, of which the network saw a trace each time, that is
  * what the letter looks like here.
  *
+ * And the less sure the network is of the letters of a page, the more spelling counts.
+ *
  * With this in mind the letters are searched for again (beam.js). The network does
  * not run a second time: what it saw is kept.
  */
@@ -36,6 +38,10 @@ const MIN_SHARE = 0.1;
 /** In a shorter word one letter more or less makes another word too easily. */
 const MIN_LENGTH = 4;
 
+/** Doubt begins where the letters of a page are this unlikely (mean of -log of their chances), and is complete here. */
+const UNSURE = 0.05;
+const LOST = 0.2;
+
 /**
  * What the network saw in a line, and what was read there: enough to search
  * for the letters again. Plain data, so that it can be handed to another worker.
@@ -49,6 +55,7 @@ const MIN_LENGTH = 4;
  * @typedef {object} Habits
  * @property {number} space  what a space earns in the search
  * @property {Array<{read: string, is: string, share: number}>} letters  what looks like something else, and how often
+ * @property {number} doubt  0 to 1: how unsure the network is of its letters
  */
 
 /**
@@ -129,7 +136,15 @@ export function habitsOf(lines, classes, spelling) {
   const earns = spaceHabit(inside, between);
   const letters = [...mixed].map(([pair, n]) => ({ read: pair[0], is: pair[1], n, share: n / (n + (right.get(pair[0]) ?? 0)) }))
     .filter(({ n, share }) => n >= MIN_WORDS && share >= MIN_SHARE).map(({ read, is, share }) => ({ read, is, share }));
-  return earns || letters.length ? { space: earns, letters } : null;
+  const doubt = doubtOf(lines);
+  return earns || letters.length || doubt ? { space: earns, letters, doubt } : null;
+}
+
+/** @param {SeenLine[]} lines */
+function doubtOf(lines) {
+  const letters = lines.flatMap((line) => line.letters).filter(({ text }) => isLetter(text));
+  const mean = letters.reduce((sum, { confidence }) => sum - Math.log(Math.max(1e-3, confidence)), 0) / (letters.length || 1);
+  return Math.min(1, Math.max(0, (mean - UNSURE) / (LOST - UNSURE)));
 }
 
 /** The letters come from left to right, a word begins at its right end. */

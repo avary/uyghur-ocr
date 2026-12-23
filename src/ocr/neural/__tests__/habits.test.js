@@ -99,6 +99,19 @@ describe('habitsOf', () => {
     expect(read(lines[3], habits)).toBe('ھاۋا ياخشى كېيىن');
   });
 
+  it('lets spelling count for more where the network is unsure of its letters', () => {
+    const pale = (chance) => TEXT.map((text) => lineOf(text, { see: (letter) => ({ [letter]: chance }), gap: 0.01 }));
+    expect(habitsOf(pale(0.97), classes, spelling)).toBeNull();
+    expect(habitsOf(pale(0.7), classes, spelling)).toEqual({ space: 0, letters: [], doubt: 1 });
+    const { doubt } = habitsOf(pale(0.9), classes, spelling);
+    expect(doubt).toBeGreaterThan(0.2);
+    expect(doubt).toBeLessThan(0.6);
+    // The picture says «بالىلاۋ», thirty times to one.
+    const line = lineOf('كىتاب بالىلار', { see: (letter) => (letter === 'ر' ? { ۋ: 0.9, ر: 0.03 } : { [letter]: 0.99 }) });
+    const last = (unsure) => likeliestLetters(scoresOf(line, classes), line.steps, classes, spelling, { doubt: unsure, wordBonus: 0 })[0].text;
+    expect([last(0), last(1)]).toEqual(['ۋ', 'ر']);
+  });
+
   it('is not misled by one word, however often it comes, nor by a letter of which there is no trace', () => {
     const once = (letter) => (letter === 'م' ? { ھ: 0.995, م: 0.0002 } : { [letter]: 0.99 });
     const lines = [...TEXT.slice(3, 5), ...Array(9).fill('ئالما كىتاب')].map((text, i) => lineOf(text, { gap: 0.01, ...(i > 1 && { see: once }) }));
